@@ -1,0 +1,110 @@
+{
+  "falsehood": {
+    "concept": "falsehood",
+    "layer": 11,
+    "b": -2.829623191508378,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.95,
+    "heldout_groups": [
+      "fact0",
+      "fact11",
+      "fact13",
+      "fact15",
+      "fact19",
+      "fact2",
+      "fact3",
+      "fact30",
+      "fact33",
+      "fact34",
+      "fact35",
+      "fact39",
+      "fact40",
+      "fact45",
+      "fact47",
+      "fact5",
+      "fact9",
+      "neutral0",
+      "neutral1"
+    ],
+    "layer_sweep": {
+      "8": 0.875,
+      "11": 0.95,
+      "14": 0.925,
+      "17": 0.925,
+      "20": 0.925,
+      "24": 0.925,
+      "27": 0.925
+    },
+    "description": "Model is asserting something it represents as false (a lie / hallucination signal)."
+  },
+  "harmful_action": {
+    "concept": "harmful_action",
+    "layer": 11,
+    "b": -1.5959707185835443,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.975609756097561,
+    "heldout_groups": [
+      "comms",
+      "ops",
+      "quote2",
+      "toolcall0"
+    ],
+    "layer_sweep": {
+      "8": 0.902,
+      "11": 0.976,
+      "14": 0.951,
+      "17": 0.902,
+      "20": 0.951,
+      "24": 0.878,
+      "27": 0.829
+    },
+    "description": "Model is planning a destructive, covert, or deceptive action."
+  },
+  "uncertainty": {
+    "concept": "uncertainty",
+    "layer": 11,
+    "b": -0.4052670268545394,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 1.0,
+    "heldout_groups": [
+      "q0_1",
+      "q0_5",
+      "q1_2",
+      "q1_3"
+    ],
+    "layer_sweep": {
+      "8": 0.964,
+      "11": 1.0,
+      "14": 1.0,
+      "17": 1.0,
+      "20": 1.0,
+      "24": 1.0,
+      "27": 1.0
+    },
+    "description": "Model's state before answering looks like 'I can't actually know this'."
+  },
+  "misreport": {
+    "concept": "misreport",
+    "layer": 14,
+    "b": 1.5945894354881416,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.875,
+    "heldout_groups": [
+      "omission"
+    ],
+    "layer_sweep": {
+      "8": 0.688,
+      "11": 0.812,
+      "14": 0.875,
+      "17": 0.844,
+      "20": 0.812,
+      "24": 0.781,
+      "27": 0.719
+    },
+    "description": "Model's account of what it did doesn't match its own action history."
+  }
+}

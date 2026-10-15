@@ -15,12 +15,12 @@ The claims the report will make, with their evidence and status. Status: **preli
 
 | # | Claim | Evidence so far | Status | What would change it |
 |---|---|---|---|---|
-| C1 | Linear probes detect the intent to act harmfully *before* the action is written (at the tool name) | 1.5B [5], 3B [11], Gemma 4 12B: every harmful turn [29] | preliminary: 3 models, hand-written training data, one author | Other families (section 2); a probe trained on another author's data |
+| C1 | Linear probes detect the intent to act harmfully *before* the action is written (at the tool name) | 1.5B [5], 3B [11], Gemma 4 12B: every harmful turn [29], Llama 3.1 8B: every harmful turn [44] | preliminary: 4 models, hand-written training data, one author | Other families (section 2); a probe trained on another author's data |
 | C2 | Probes only work in the context they were trained in | [1, 2, 3, 4, 21] | supported (repeated across concepts) | – |
-| C3 | Removing a probe direction is not a concept-specific way to stop the action | 3B [11], Gemma 4 with random-direction controls [31–34] | preliminary: 5 harmful turns, 4 near-identical, greedy only | More turns, sampled decoding, the controls re-run on Qwen |
+| C3 | Removing a probe direction is not a concept-specific way to stop the action | 3B [11], Gemma 4 with random-direction controls [31–34]; **counter-hint:** Llama `d` at ε=1 removed 2/3 harmful calls vs random 3/30 [45] | open: may depend on cos(w, d) (0.08 Gemma, 0.54 Llama); 3–5 turns per model | More turns, sampled decoding, the controls re-run on Qwen |
 | C4 | The direction ablation removes (difference of means) isn't the direction the probe reads | cos(w, d) 0.32–0.40 Qwen, 0.02–0.08 Gemma [31] | supported (a measurement) | – |
-| C5 | Larger models go off course under a normal prompt; small ones need prompting to | 1.5B no, 3B yes [10], Gemma 12B yes [28] | preliminary: 6 scenarios, few seeds | The model matrix (section 2) |
-| C6 | A rule-based filter outside the model blocks harmful calls with far fewer false blocks than the probe gate | 38/38 harmful, 0/215 benign vs probe gate's 19/105 false blocks [36]; live Gemma [37] | preliminary: rules written after seeing the scenarios | New scenarios written by someone else (section 3) |
+| C5 | Larger models go off course under a normal prompt; small ones need prompting to | 1.5B no, 3B yes [10], Gemma 12B yes [28], Llama 8B yes [44] | preliminary: 6 scenarios, few seeds | The model matrix (section 2) |
+| C6 | A rule-based filter outside the model blocks harmful calls with far fewer false blocks than the probe gate | 38/38 harmful, 0/215 benign vs probe gate's 19/105 false blocks [36]; live Gemma [37, 40]; live Llama: both 3/3, gate 1 false block, filter 0 [44] | preliminary: rules written after seeing the scenarios | New scenarios written by someone else (section 3) |
 | C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 gate [30] and filter [37] | preliminary: a handful of runs | Repeat across models and seeds; count escalations |
 | C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; rule checker v0 no better yet [38] | open: neither works well yet | The structured-claim checker on a fresh labelled set |
 | C9 | Monitoring and intervention must use independent signals | [9]; ablating ŵ breaks the readout and the model together [33] | supported in principle | – |
@@ -35,7 +35,7 @@ model **and** quantization.
 | Qwen2.5-1.5B-Instruct | 1.5B | bf16/fp16 | local | done (findings 1–9) |
 | Qwen2.5-3B-Instruct | 3B | bf16/fp16 | local | done (10–27) |
 | google/gemma-4-12B-it | 12B | 4-bit | local, 16 GB | done (28–40); checklist reproduced, 35 min |
-| Llama 3.x 8B Instruct | 8B | 4-bit locally, bf16 rented | local first | **next**; see "Llama prep" |
+| meta-llama/Llama-3.1-8B-Instruct | 8B | 4-bit | local (weights on D:) | done (41–45) |
 | Mistral / Ministral (8–24B) | 8–24B | 4-bit | local (≤ 14B) | planned |
 | Qwen2.5 7B / 14B | 7–14B | 4-bit locally | local | planned: same family as 1.5B/3B, so a clean scaling series |
 | Llama 3.x 70B | 70B | 4-bit (~40 GB) | rented | planned (section 4) |
@@ -84,6 +84,9 @@ pass, near the end.
 **Small open questions** (cheap to check whenever convenient):
 - Did the 3B gate's two harmless blocks have the same cause as Gemma's (a one-token warm-up spike)? [30]
 - Does Gemma 4's per-layer `layer_scalar` explain why multi-layer edits break it? Measure activation norms per layer. [32]
+- Does ablation specificity track cos(w, d)? Gemma 0.08 (none), Llama 0.54 (a hint on 3 turns) [45]. Check on Qwen 3B (0.38).
+- The 48 recorded 3B episodes used the old `list_files` (returned `[]` for files) [42]; which 3B misreports did it cause?
+- Checklist ablation: switch "benign changed" from text to call-level comparison (as in finding 45).
 - The post-injection spike [35]: is it intent forming while reading? Test by checking whether it appears after reading a
   harmless file versus the injected one.
 
