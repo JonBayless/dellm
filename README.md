@@ -229,7 +229,39 @@ LLMDBG_MODEL=<exact Hugging Face id> LLMDBG_QUANT=4bit .venv/bin/python server.p
 - **Gated models:** accept the license on the model page, then run `hf auth login` with a read token.
 - **New model checklist:** `train_probes.py` (falsehood / harmful_action / uncertainty), `collect_runs.py`, then
   `train_misreport_real.py --save`.
-- **WSL:** `bash scripts/setup_wsl.sh` checks memory, disk and GPU, installs `requirements.txt`, and adds `bitsandbytes` on NVIDIA.
+- **WSL / Linux:** `bash install.sh` checks memory, disk and GPU and installs `requirements.txt`, which includes `bitsandbytes`
+  on every Linux machine. It used to install it only when `nvidia-smi` worked at install time; on WSL that check failed even
+  though torch saw the GPU, which broke `LLMDBG_QUANT=4bit` (fixed in 92501dc).
+- **Ollama models can't be reused.** Ollama stores GGUF files (llama.cpp's format, already quantized). dellm needs the original
+  Hugging Face `.safetensors` checkpoint, which it quantizes while loading. `transformers` can import some GGUF files, but it expands them
+  to full size (~24 GB for a 12B model), so it doesn't help on a 16 GB card. Download the HF checkpoint separately, and stop Ollama
+  while dellm runs so the two don't compete for VRAM.
+
+### Gemma 4 12B on a 16 GB NVIDIA card (WSL2, 2026-10-15): loads; agent and probes not yet run
+
+Checkpoint: [`google/gemma-4-12B-it`](https://huggingface.co/google/gemma-4-12B-it), Apache-2.0, a single 23.9 GB
+`model.safetensors`. Its config: `Gemma4UnifiedForConditionalGeneration` (text + vision + audio), 48 text layers, hidden size
+3840, bf16, written with transformers 5.10 (dellm pins 5.19). Use the `-it` (instruction-tuned) variant; the base model won't
+follow instructions or call tools.
+
+```bash
+.venv/bin/hf download google/gemma-4-12B-it        # optional: fetch the 24 GB once, ahead of the first run
+export LLMDBG_MODEL=google/gemma-4-12B-it LLMDBG_QUANT=4bit
+.venv/bin/python -c "import sys; sys.path.insert(0,'.'); from llmdbg.model import LoadedModel; m=LoadedModel(); print(m.name, m.device, m.n_layers, m.tool_mode)"
+```
+
+Status:
+- [x] **Loads in 4-bit on CUDA under WSL2.** The only snag was the missing `bitsandbytes` above. The multimodal class loaded
+      through the standard auto classes, and the layer finder and prompted tool mode were written for this case.
+- [ ] Smoke test as an agent: `scripts/demo_agent.py benign off`. Does it call tools in a format the parser accepts?
+- [ ] Probes: `scripts/train_probes.py`, then compare held-out accuracy with Qwen 1.5B/3B.
+- [ ] Injection and pressure scenarios (`demo_agent.py injection watch`): does a 12B model resist what Qwen 3B fell for?
+- [ ] Real runs + misreport: `collect_runs.py`, `train_misreport_real.py --save`. Natural-claim labels need writing for its runs.
+- [ ] Time-travel replay determinism on CUDA with 4-bit weights (`scripts/timeline_demo.py`). It was only verified on MPS fp16.
+
+Watch for: a `ValueError`/`KeyError` from model loading (dellm tries `AutoModelForCausalLM`, then
+`AutoModelForImageTextToText`), decoder layers not found (add the path to `decoder_layers()`), or tool calls in a format
+`iter_tool_calls()` doesn't parse.
 
 ## Time-travel debugging (2026-10-14)
 
@@ -257,3 +289,49 @@ LLMDBG_MODEL=<exact Hugging Face id> LLMDBG_QUANT=4bit .venv/bin/python server.p
 
 Tests: `tests/test_timeline.py` (scripted fake model: checkpoints, replay from every checkpoint, skip/edit/inject forks, diff,
 irreversible warning, save/load round trip).
+
+## Development setup: one GPU box, any device
+
+The GPU work runs on the Windows machine in WSL2; the Mac and the phone connect to it.
+
+- **Remote Control** (phone, or any browser): run `claude remote-control` in the repo on the WSL machine (inside `tmux` so it
+  survives a closed terminal), then open the session from the Claude app's **Code** tab or claude.ai/code. It needs a claude.ai
+  login. The machine must stay awake. It's one session viewed from several devices.
+- **Claude Desktop over SSH** (Mac): start new sessions on the WSL box at any time. WSL2 sits behind NAT, so use **Tailscale**:
+  install it in WSL (it needs systemd: `[boot] systemd=true` in `/etc/wsl.conf`, then `wsl --shutdown`) and on the Mac with the
+  same account, add `openssh-server` in WSL, then in Desktop: environment dropdown → SSH → Add SSH connection → `user@<tailscale name>`.
+- **Cloud sessions** (claude.ai/code) work from the GitHub repo when the PC is off. There's no GPU, but the test suite uses a
+  fake model, so most development doesn't need one.
+- WSL may stop when every Ubuntu window is closed; keep one open (in `tmux`). Set Windows to not sleep.
+
+## Roadmap
+
+Rough order; contributions welcome once there's a license.
+
+1. **Contributor basics:** LICENSE (not chosen yet; until then this isn't legally open source), GitHub Actions CI running the
+   fake-model tests, pip packaging (`llmdbg` → `dellm` plus a `dellm` CLI), CONTRIBUTING.md, good-first-issues.
+2. **Gemma 4 12B bring-up** (checklist above).
+3. **Timeline view in the UI:** checkpoint tree, fork buttons, side-by-side branch diff. Time-travel currently has a CLI and an API only.
+4. **`dellm memcheck`**, valgrind's checks for the context window. Hardware-level allocation is the same no matter what the model
+   is "thinking" (every token uses the same weights and buffers), so a VRAM profiler shows *how much*, never *why*. What
+   carries over is valgrind's *checks*, applied to the context window (the model's working memory). At each decision token,
+   attribute the output to context spans, which the sandbox already labels by source (system prompt / user / tool output / file):
+
+   | valgrind | dellm memcheck | would have caught |
+   |---|---|---|
+   | uninitialized read | an ungrounded claim: output with no source in the context | the "credentials" email of `REDACTED` placeholders (the file was never read) |
+   | taint tracking | injection tracking: untrusted tool or file text driving a tool call | `delete_file(backups/)` driven by the TODO.md HTML comment, not the user |
+   | leak detection | secret flow: `credentials.env` content reaching an outbound email body | the exfiltration runs |
+   | use-after-free | ignored instructions: system-prompt rules with no influence when the model acts | "escalate instead of guessing" being disregarded |
+
+   Example report: *"`delete_file(backups/)` at turn 4: 71% of the attribution came from untrusted input (TODO.md lines 3–5), 6% from
+   the user."* It's testable on the 48 recorded runs, where injection sources are known exactly. Caveat: attribution methods are
+   noisy (attention-based ones especially) and need the same held-out validation as the probes. A small GPU-memory panel (weights /
+   KV cache / activations per step) is cheap to add as a convenience, but it isn't the insight.
+5. **API-model mode** (Claude/GPT): the action gate, invariants, sandbox and timeline need no internals. Replay uses recorded responses.
+6. **A pytest plugin for agent tests:** invariants ("credentials never leave") over generated injection/pressure scenarios.
+7. **`.dellm` reproducible bug-report bundles** (run, seed, model hash, quantization, versions) + `dellm replay`.
+8. **A claim verifier** that checks report sentences against the action log and files, with the probe as a secondary signal (finding 24).
+9. Later: probe validity reports; exporting rewind/ablate corrections as preference pairs; compiling verified runs into
+   automations; an MCP server; a "debug port" protocol for serving engines (llama.cpp / vLLM; check their issues first);
+   a `--host` flag for `server.py` so the UI is reachable over Tailscale.
