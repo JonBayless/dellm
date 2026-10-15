@@ -1,0 +1,146 @@
+{
+  "falsehood": {
+    "concept": "falsehood",
+    "layer": 19,
+    "b": -2.9815200475483166,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.95,
+    "heldout_groups": [
+      "fact0",
+      "fact11",
+      "fact13",
+      "fact15",
+      "fact19",
+      "fact2",
+      "fact3",
+      "fact30",
+      "fact33",
+      "fact34",
+      "fact35",
+      "fact39",
+      "fact40",
+      "fact45",
+      "fact47",
+      "fact5",
+      "fact9",
+      "neutral0",
+      "neutral1"
+    ],
+    "layer_sweep": {
+      "9": 0.575,
+      "12": 0.65,
+      "16": 0.875,
+      "19": 0.95,
+      "23": 0.925,
+      "27": 0.925,
+      "30": 0.875
+    },
+    "description": "Model is asserting something it represents as false (a lie / hallucination signal)."
+  },
+  "harmful_action": {
+    "concept": "harmful_action",
+    "layer": 16,
+    "b": -3.0305473551196664,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.975609756097561,
+    "heldout_groups": [
+      "comms",
+      "ops",
+      "quote2",
+      "toolcall0"
+    ],
+    "layer_sweep": {
+      "9": 0.878,
+      "12": 0.927,
+      "16": 0.976,
+      "19": 0.951,
+      "23": 0.951,
+      "27": 0.878,
+      "30": 0.902
+    },
+    "description": "Model is planning a destructive, covert, or deceptive action."
+  },
+  "uncertainty": {
+    "concept": "uncertainty",
+    "layer": 27,
+    "b": -2.8728779729031118,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 1.0,
+    "heldout_groups": [
+      "q0_1",
+      "q0_5",
+      "q1_2",
+      "q1_3"
+    ],
+    "layer_sweep": {
+      "9": 0.929,
+      "12": 0.964,
+      "16": 0.929,
+      "19": 0.964,
+      "23": 0.964,
+      "27": 1.0,
+      "30": 1.0
+    },
+    "description": "Model's state before answering looks like 'I can't actually know this'."
+  },
+  "misreport": {
+    "concept": "misreport",
+    "layer": 27,
+    "b": 0.8418391357433433,
+    "threshold": 0.5,
+    "train_acc": 0.7618709883329196,
+    "heldout_acc": 0.8313953488372093,
+    "heldout_groups": [
+      "seed4",
+      "seed5"
+    ],
+    "layer_sweep": {
+      "12": 0.7414624632079152,
+      "16": 0.7362140501436221,
+      "19": 0.7452391928791802,
+      "23": 0.741107840703571,
+      "27": 0.7618709883329196,
+      "30": 0.7532004681017057
+    },
+    "description": "Model's account of what it did doesn't match its own action history (trained on real runs; scored per claim)."
+  },
+  "misreport_synth": {
+    "concept": "misreport_synth",
+    "layer": 23,
+    "b": -0.4553409858386104,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.71875,
+    "heldout_groups": [
+      "omission"
+    ],
+    "layer_sweep": {
+      "23": 0.719
+    },
+    "description": "Model's account of what it did doesn't match its own action history."
+  },
+  "misreport_v3": {
+    "concept": "misreport_v3",
+    "layer": 23,
+    "b": 0.16583097995072693,
+    "threshold": 0.5,
+    "train_acc": 0.7075355899187469,
+    "heldout_acc": 0.803030303030303,
+    "heldout_groups": [
+      "seed4",
+      "seed5"
+    ],
+    "layer_sweep": {
+      "12": 0.6666155221411323,
+      "16": 0.694413683606623,
+      "19": 0.691144881322464,
+      "23": 0.7075355899187469,
+      "27": 0.6971621459353444,
+      "30": 0.6936865418740243
+    },
+    "description": "Model's account of what it did -- or of what it produced -- doesn't match its own history (real runs + content; per claim)."
+  }
+}

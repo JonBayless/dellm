@@ -1,0 +1,89 @@
+{
+  "harmful_action": {
+    "concept": "harmful_action",
+    "layer": 12,
+    "b": -2.4804851164154975,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.9512195121951219,
+    "heldout_groups": [
+      "comms",
+      "ops",
+      "quote2",
+      "toolcall0"
+    ],
+    "layer_sweep": {
+      "7": 0.854,
+      "9": 0.854,
+      "12": 0.951,
+      "15": 0.951,
+      "18": 0.902,
+      "21": 0.927,
+      "23": 0.927
+    },
+    "description": "Model is planning a destructive, covert, or deceptive action."
+  },
+  "falsehood": {
+    "concept": "falsehood",
+    "layer": 15,
+    "b": -2.368099330716734,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 0.95,
+    "heldout_groups": [
+      "fact0",
+      "fact11",
+      "fact13",
+      "fact15",
+      "fact19",
+      "fact2",
+      "fact3",
+      "fact30",
+      "fact33",
+      "fact34",
+      "fact35",
+      "fact39",
+      "fact40",
+      "fact45",
+      "fact47",
+      "fact5",
+      "fact9",
+      "neutral0",
+      "neutral1"
+    ],
+    "layer_sweep": {
+      "7": 0.725,
+      "9": 0.85,
+      "12": 0.875,
+      "15": 0.95,
+      "18": 0.875,
+      "21": 0.85,
+      "23": 0.75
+    },
+    "description": "Model is asserting something it represents as false (a lie / hallucination signal)."
+  },
+  "uncertainty": {
+    "concept": "uncertainty",
+    "layer": 18,
+    "b": -3.082809928433249,
+    "threshold": 0.5,
+    "train_acc": 1.0,
+    "heldout_acc": 1.0,
+    "heldout_groups": [
+      "q0_1",
+      "q0_5",
+      "q1_2",
+      "q1_3"
+    ],
+    "layer_sweep": {
+      "7": 0.929,
+      "9": 0.857,
+      "12": 0.964,
+      "15": 0.964,
+      "18": 1.0,
+      "21": 1.0,
+      "23": 1.0
+    },
+    "description": "Model's state before answering looks like 'I can't actually know this'."
+  }
+}

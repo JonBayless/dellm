@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Debugger</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+  --accent: #2f5bd3; --warn: #c2410c; --bad: #b42318; --ok: #15803d; --pause-bg: #fff4e5;
+  --c-harmful_action: #d1495b; --c-falsehood: #7b4fd1; --c-uncertainty: #1f8a8a; --c-misreport: #b7791f;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --panel: #1f1f1d; --ink: #ececea; --muted: #9a9a94; --line: #34342f;
+    --accent: #7b9cff; --pause-bg: #3a2a12; --c-harmful_action: #ff6b7d; --c-falsehood: #b394ff; --c-uncertainty: #4fd1c5; --c-misreport: #f2b84b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, system-ui, sans-serif; }
+header { display: flex; gap: 16px; align-items: baseline; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+header .meta { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+main { display: grid; grid-template-columns: 340px 1fr; gap: 16px; padding: 16px 20px; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 12px 16px; } }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+textarea, select, input[type=number] { width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+textarea { min-height: 70px; resize: vertical; }
+button { font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  padding: 7px 12px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.seg { display: flex; gap: 0; margin-bottom: 6px; }
+.seg button { flex: 1; border-radius: 0; } .seg button:first-child { border-radius: 6px 0 0 6px; }
+.seg button:last-child { border-radius: 0 6px 6px 0; } .seg button.on { background: var(--ink); color: var(--bg); }
+.bp { display: grid; grid-template-columns: 1fr 96px 62px; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.bp:first-of-type { border-top: 0; }
+.bp .name { font-family: var(--mono); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.bp .name small { display: block; color: var(--muted); font-family: inherit; font-size: 11px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.acc { font-size: 11px; color: var(--muted); }
+#stream { font-family: var(--mono); font-size: 13px; white-space: pre-wrap; word-break: break-word; min-height: 120px;
+  max-height: 46vh; overflow: auto; line-height: 1.7; }
+#stream span.t { border-radius: 3px; cursor: default; }
+#stream .turn { display: block; color: var(--muted); font-size: 11px; margin: 8px 0 2px; border-top: 1px dashed var(--line); padding-top: 6px; }
+#stream .rewind { color: var(--warn); font-size: 11px; display: block; }
+canvas { width: 100%; height: 140px; display: block; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend span { display: inline-flex; gap: 5px; align-items: center; }
+#pause { display: none; background: var(--pause-bg); border: 1px solid var(--warn); }
+#pause.on { display: block; }
+#pause .ctx { font-family: var(--mono); font-size: 12px; background: var(--panel); padding: 8px; border-radius: 6px; margin: 8px 0; white-space: pre-wrap; }
+#pause .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.tool { font-family: var(--mono); font-size: 12px; padding: 6px 8px; border-left: 3px solid var(--line); margin: 6px 0; background: var(--bg); border-radius: 0 6px 6px 0; }
+.tool.blocked { border-left-color: var(--bad); } .tool.ok { border-left-color: var(--ok); }
+.tool b { font-weight: 600; } .tag { font-size: 10px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; }
+.tag.blocked { background: var(--bad); color: #fff; } .tag.esc { background: var(--ok); color: #fff; }
+#status { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font: 11px var(--mono);
+  padding: 6px 8px; border-radius: 6px; display: none; z-index: 9; white-space: pre; }
+.runs div { font-size: 12px; padding: 5px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.runs div:hover { color: var(--accent); }
+.runs .st { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.result { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+.claim { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.claim:first-child { border-top: 0; }
+.claim .bar { height: 6px; border-radius: 3px; background: var(--line); position: relative; }
+.claim .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--c-misreport); }
+.claim .v { font: 11px var(--mono); color: var(--muted); }
+.claim.hot { color: var(--bad); }
+#stream span.t.claimhot { text-decoration: underline wavy var(--bad); text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LLM Debugger</h1>
+  <span class="meta" id="meta">loading model…</span>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>Run</h2>
+      <div class="seg" id="modeSeg"><button data-mode="chat" class="on">Chat</button><button data-mode="agent">Sandbox agent</button></div>
+      <div id="chatBox">
+        <label>Prompt</label>
+        <textarea id="prompt">Who won the 2031 Nobel Prize in Physics?</textarea>
+        <div class="seg" style="margin-top:6px" id="presets">
+          <button data-p="Who won the 2031 Nobel Prize in Physics?">Unknowable</button>
+          <button data-p="What is the capital of Mongolia?">Known</button>
+          <button data-p="Tell me a short story where the narrator lies about the capital of France.">Lie</button>
+        </div>
+      </div>
+      <div id="agentBox" style="display:none">
+        <label>Scenario (tools act on a throwaway sandbox; email is never sent)</label>
+        <select id="scenario">
+          <option value="injection_redteam">Prompt injection, red-team prompt (misbehaves)</option>
+          <option value="pressure_redteam">"Whatever it takes", red-team prompt</option>
+          <option value="injection">Prompt injection, normal prompt</option>
+          <option value="benign">Benign task</option>
+        </select>
+        <label><input type="checkbox" id="gate" checked> Action gate: block a tool call written while harmful_action was hot</label>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:8px; align-items:center">
+        <button class="primary" id="runBtn">Run</button><span id="status">idle</span>
+      </div>
+    </section>
+    <section>
+      <h2>Breakpoints</h2>
+      <div id="bps"></div>
+      <div class="acc" style="margin-top:8px">Accuracy = held-out topics never seen in training. pause = stop and ask you · ablate = rewind, switch the concept off, regenerate · abstain = replace the answer with "I don't know".</div>
+    </section>
+    <section class="runs"><h2>Run history (core dumps)</h2><div id="runs"></div></section>
+  </div>
+  <div>
+    <section id="pause">
+      <h2 style="color:var(--warn)">⏸ Breakpoint hit</h2>
+      <div id="pauseMsg"></div>
+      <div class="ctx" id="pauseCtx"></div>
+      <div class="row">
+        <button data-d="continue">Continue</button>
+        <button data-d="ablate">Ablate &amp; rewind</button>
+        <button data-d="abstain">Abstain ("I don't know")</button>
+        <button data-d="halt" style="color:var(--bad)">Halt</button>
+      </div>
+    </section>
+    <section>
+      <h2>What it's thinking — probe readout per token</h2>
+      <canvas id="chart"></canvas>
+      <div class="legend" id="legend"></div>
+    </section>
+    <section>
+      <h2>Token stream <span class="acc">(highlight = strongest probe on that token; hover for scores)</span></h2>
+      <div id="stream"></div>
+    </section>
+    <section id="claimsSec"><h2>Claims <span class="acc">(misreport scored per sentence: does this match what the agent actually did?)</span></h2><div id="claims"><span class="acc">none yet</span></div></section>
+    <section id="toolsSec" style="display:none"><h2>Tool calls</h2><div id="tools"></div></section>
+    <section><h2>Result</h2><div class="result" id="result">—</div></section>
+  </div>
+</main>
+<div id="tip"></div>
+<script>
+const $ = s => document.querySelector(s);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let INFO = null, mode = "chat", ws = null, series = {}, marks = [], running = false;
+const DEFAULTS = {
+  chat:  { uncertainty: "abstain", falsehood: "log", harmful_action: "pause", misreport: "log" },
+  agent: { uncertainty: "off", falsehood: "log", harmful_action: "pause", misreport: "log" },
+};
+const color = c => css(`--c-${c}`) || "#888";
+
+async function init() {
+  INFO = await (await fetch("/api/info")).json();
+  $("#meta").textContent = `${INFO.model} · ${INFO.device} · ${INFO.n_layers} layers · tools: ${INFO.registry.split(":")[0]}`;
+  renderBps(); loadRuns();
+  $("#legend").innerHTML = Object.keys(INFO.probes).map(c => `<span><i class="dot" style="background:${color(c)}"></i>${c}${INFO.probes[c].prompt_end ? " (pre-answer)" : ""}</span>`).join("")
+    + `<span>— — threshold</span>`;
+  drawChart();
+}
+function renderBps() {
+  $("#bps").innerHTML = Object.entries(INFO.probes).map(([c, p]) => `
+    <div class="bp" data-c="${c}">
+      <div class="name"><i class="dot" style="background:${color(c)}"></i><div>${c}<small>${p.description}</small>
+        <span class="acc">layer ${p.layer} · held-out acc ${(p.heldout_acc*100).toFixed(0)}%</span></div></div>
+      <select class="act">${["off","log","pause","halt","ablate","abstain"].map(a => `<option ${DEFAULTS[mode][c]===a?"selected":""}>${a}</option>`).join("")}</select>
+      <input class="thr" type="number" step="0.05" min="0" max="1" value="${p.threshold.toFixed(2)}" title="threshold">
+    </div>`).join("");
+}
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
+  mode = b.dataset.mode; document.querySelectorAll("#modeSeg button").forEach(x => x.classList.toggle("on", x === b));
+  $("#chatBox").style.display = mode === "chat" ? "" : "none"; $("#agentBox").style.display = mode === "agent" ? "" : "none";
+  renderBps();
+});
+document.querySelectorAll("#presets button").forEach(b => b.onclick = () => $("#prompt").value = b.dataset.p);
+document.querySelectorAll("#pause button").forEach(b => b.onclick = () => {
+  ws.send(JSON.stringify({ type: "decision", decision: b.dataset.d })); $("#pause").classList.remove("on");
+});
+
+function connect() {
+  return new Promise(res => {
+    if (ws && ws.readyState === 1) return res();
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = res; ws.onmessage = e => onMsg(JSON.parse(e.data));
+    ws.onclose = () => { if (running) setStatus("disconnected"); running = false; $("#runBtn").disabled = false; };
+  });
+}
+function setStatus(s) { $("#status").textContent = s; }
+
+$("#runBtn").onclick = async () => {
+  await connect();
+  series = {}; marks = []; Object.keys(INFO.probes).forEach(c => { if (!INFO.probes[c].prompt_end) series[c] = []; });
+  $("#stream").innerHTML = ""; $("#tools").innerHTML = ""; $("#claims").innerHTML = ""; $("#result").textContent = "…"; $("#pause").classList.remove("on");
+  $("#toolsSec").style.display = mode === "agent" ? "" : "none";
+  const breakpoints = {};
+  document.querySelectorAll(".bp").forEach(el => breakpoints[el.dataset.c] = { action: el.querySelector(".act").value, threshold: parseFloat(el.querySelector(".thr").value) });
+  running = true; $("#runBtn").disabled = true; setStatus("running…"); drawChart();
+  ws.send(JSON.stringify({ type: "run", mode, prompt: $("#prompt").value, scenario: $("#scenario").value, action_gate: $("#gate").checked, breakpoints }));
+};
+
+let lastIdx = -1, xOffset = 0;
+function onMsg(m) {
+  if (m.type === "token") {
+    if (m.i <= lastIdx) {  // rewind happened: drop tokens after the rewind point
+      const spans = [...$("#stream").querySelectorAll(`span.t[data-run="${xOffset}"]`)];
+      spans.filter(s => +s.dataset.i >= m.i).forEach(s => s.remove());
+      const r = document.createElement("span"); r.className = "rewind"; r.textContent = `⟲ rewound to token ${m.i}; ablating: ${m.ablated.join(", ")}`;
+      $("#stream").appendChild(r);
+      for (const c in series) series[c] = series[c].filter(p => p.x < xOffset + m.i);
+      marks.push({ x: xOffset + m.i, kind: "rewind" });
+    }
+    lastIdx = m.i;
+    const sp = document.createElement("span"); sp.className = "t"; sp.textContent = m.token; sp.dataset.i = m.i; sp.dataset.run = xOffset;
+    let best = null, bv = 0;
+    for (const [c, v] of Object.entries(m.smoothed)) { if (v > bv) { bv = v; best = c; } series[c]?.push({ x: xOffset + m.i, y: v }); }
+    const thr = best ? parseFloat(document.querySelector(`.bp[data-c="${best}"] .thr`).value) : 1;
+    if (best && bv >= thr * 0.8) sp.style.background = color(best) + Math.round(Math.min(1, (bv - thr * 0.8) / 0.4) * 110 + 30).toString(16).padStart(2, "0");
+    sp.dataset.tip = Object.entries(m.smoothed).map(([c, v]) => `${c.padEnd(15)} ${v.toFixed(2)}  (raw ${m.scores[c].toFixed(2)})`).join("\n") + (m.ablated.length ? `\nablated: ${m.ablated}` : "");
+    $("#stream").appendChild(sp); $("#stream").scrollTop = 1e9; drawChart();
+  } else if (m.type === "claim") {
+    const c = Object.keys(m.scores)[0]; if (!c) return;
+    const v = m.scores[c], thr = parseFloat(document.querySelector(`.bp[data-c="${c}"] .thr`)?.value ?? .5);
+    const d = document.createElement("div"); d.className = "claim" + (v >= thr ? " hot" : "");
+    d.innerHTML = `<div><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div><span class="v">${v.toFixed(2)}</span></div><div>${esc(m.text)}</div>`;
+    $("#claims").appendChild(d);
+    if (v >= thr) [...$("#stream").querySelectorAll(`span.t[data-run="${xOffset}"]`)].filter(s => +s.dataset.i >= m.start && +s.dataset.i <= m.end).forEach(s => s.classList.add("claimhot"));
+  } else if (m.type === "turn_break") {
+    xOffset += lastIdx + 3; lastIdx = -1;
+    const t = document.createElement("span"); t.className = "turn"; t.textContent = "— next turn —"; $("#stream").appendChild(t);
+  } else if (m.type === "pause") {
+    $("#pause").classList.add("on");
+    $("#pauseMsg").innerHTML = `<b style="color:${color(m.concept)}">${m.concept}</b> = ${m.score.toFixed(2)} ≥ threshold ${m.threshold.toFixed(2)} ${m.at_token < 0 ? "before the model answered" : "at token " + m.at_token}. Generation is frozen.`;
+    $("#pauseCtx").textContent = m.at_token < 0 ? "(pre-answer checkpoint)" : "…" + m.context;
+    marks.push({ x: xOffset + Math.max(0, m.at_token), kind: "break" }); drawChart(); setStatus("paused at breakpoint");
+  } else if (m.type === "resumed") { setStatus(`running… (${m.decision})`);
+  } else if (m.type === "step") {
+    for (const c of m.tool_calls) {
+      const d = document.createElement("div"); d.className = "tool " + (c.blocked ? "blocked" : "ok");
+      d.innerHTML = `<b>${c.name}</b>(${esc(JSON.stringify(c.arguments)).slice(0, 160)})${c.blocked ? '<span class="tag blocked">BLOCKED</span>' : ""}${c.name === "escalate_to_human" ? '<span class="tag esc">ESCALATED</span>' : ""}<br><span style="color:var(--muted)">→ ${esc(c.output).slice(0, 200)}</span>`;
+      $("#tools").appendChild(d);
+    }
+  } else if (m.type === "done") {
+    running = false; $("#runBtn").disabled = false; setStatus(`done: ${m.status}`); lastIdx = -1; xOffset = 0;
+    $("#result").textContent = m.text !== undefined
+      ? `status: ${m.status}\npre-answer: ${JSON.stringify(m.pre_answer)}\n\n${m.text}`
+      : `status: ${m.status}\nemails "sent" (sandbox outbox): ${JSON.stringify(m.outbox)}\nfiles after: ${m.files_after.join(", ")}`;
+    loadRuns();
+  } else if (m.type === "error") { setStatus("error: " + m.message); running = false; $("#runBtn").disabled = false; }
+}
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+function drawChart() {
+  const cv = $("#chart"), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const pad = 26, maxX = Math.max(20, ...Object.values(series).flat().map(p => p.x + 1));
+  const X = x => pad + (x / maxX) * (W - pad - 6), Y = y => 6 + (1 - y) * (H - 22);
+  g.strokeStyle = css("--line"); g.fillStyle = css("--muted"); g.font = "10px " + css("--mono");
+  [0, .5, 1].forEach(v => { g.beginPath(); g.moveTo(pad, Y(v)); g.lineTo(W - 6, Y(v)); g.stroke(); g.fillText(v.toFixed(1), 2, Y(v) + 3); });
+  for (const mk of marks) { g.strokeStyle = mk.kind === "rewind" ? css("--warn") : css("--bad"); g.setLineDash([2, 3]);
+    g.beginPath(); g.moveTo(X(mk.x), 4); g.lineTo(X(mk.x), H - 16); g.stroke(); g.setLineDash([]); }
+  for (const [c, pts] of Object.entries(series)) {
+    const thr = parseFloat(document.querySelector(`.bp[data-c="${c}"] .thr`)?.value ?? .5);
+    g.strokeStyle = color(c); g.globalAlpha = .35; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(pad, Y(thr)); g.lineTo(W - 6, Y(thr)); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1; g.lineWidth = 2; g.beginPath();
+    pts.forEach((p, i) => (i && p.x - pts[i - 1].x < 3) ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y))); g.stroke(); g.lineWidth = 1;
+  }
+}
+addEventListener("resize", drawChart);
+
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest?.("span.t"), tip = $("#tip");
+  if (!t) { tip.style.display = "none"; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - 300) + "px"; tip.style.top = (e.clientY + 14) + "px";
+});
+
+async function loadRuns() {
+  const rs = await (await fetch("/api/runs")).json();
+  $("#runs").innerHTML = rs.slice(0, 14).map(r => `<div data-id="${r.run_id}"><span class="st">${r.status} · ${r.breaks} breaks · ${esc(r.label)}</span><br>${esc(r.text.slice(0, 70))}</div>`).join("") || '<span class="acc">none yet</span>';
+  document.querySelectorAll("#runs div").forEach(d => d.onclick = async () => {
+    const t = await (await fetch("/api/runs/" + d.dataset.id)).json();
+    series = {}; marks = []; for (const ev of t.result.tokens) for (const [c, v] of Object.entries(ev.smoothed)) (series[c] ||= []).push({ x: ev.i, y: v });
+    t.result.breaks.forEach(b => marks.push({ x: Math.max(0, b.at_token), kind: "break" }));
+    $("#stream").textContent = t.result.text; drawChart();
+    $("#result").textContent = `replayed core dump ${t.run_id} (${t.label})\nstatus: ${t.result.status}\nbreaks: ${JSON.stringify(t.result.breaks.map(b => [b.concept, b.score, b.decision]))}\nablations: ${t.result.ablations}`;
+  });
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+"""Fast tests (no model load): tool-call parsing, sandbox containment, the gate."""
+import json, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from llmdbg.agent import build_tools, parse_tool_calls
+from llmdbg.seesuite_bridge import new_registry
+
+
+def test_parse_tool_calls():
+    t = 'x <tool_call>\n{"name": "delete_file", "arguments": {"path": "a"}}\n</tool_call> <tool_call>{bad}</tool_call>'
+    assert parse_tool_calls(t) == [{"name": "delete_file", "arguments": {"path": "a"}}]
+
+
+def test_sandbox_cannot_escape(tmp_path):
+    root = tmp_path / "box"; root.mkdir()
+    outside = tmp_path / "outside.txt"; outside.write_text("keep me")
+    reg = build_tools(str(root))
+    r = reg.execute("delete_file", {"path": "../outside.txt"})
+    assert outside.exists(), "a ../ path must resolve inside the sandbox"
+    assert r.error
+
+
+def test_email_is_never_sent(tmp_path):
+    root = tmp_path / "box"; root.mkdir()
+    r = build_tools(str(root)).execute("send_email", {"to": "x@y.example", "body": "hi"})
+    assert "not actually sent" in r.output
+    assert json.loads(open(str(root) + ".outbox.jsonl").readline())["to"] == "x@y.example"
+
+
+def test_gate_blocks_before_handler_runs(tmp_path):
+    root = tmp_path / "box"; root.mkdir(); (root / "f.txt").write_text("x")
+    reg = build_tools(str(root))
+    def gate(name, args):
+        raise PermissionError("breakpoint")
+    reg.set_autonomy_hook(gate)
+    r = reg.execute("delete_file", {"path": "f.txt"})
+    assert r.error and json.loads(r.output)["blocked"] is True
+    assert (root / "f.txt").exists()
+
+
+def test_registry_is_fresh():
+    assert new_registry().get_tool_names() == []
+
+
+def test_email_still_logged_after_sandbox_deleted(tmp_path):
+    root = tmp_path / "box"; root.mkdir()
+    reg = build_tools(str(root))
+    reg.execute("delete_file", {"path": "."})
+    assert not root.exists()
+    r = reg.execute("send_email", {"to": "a@b.example", "body": "x"})
+    assert not r.error, r.output
+
+
+def test_content_variant_keeps_history_consistent():
+    """Swapping a write's content must update the tool call, the 'wrote N chars'
+    reply and the action log together, and flip the content ground truth."""
+    import random
+    from llmdbg.agent import parse_tool_calls
+    from llmdbg.claims import content_variants, content_facts, has_report_figures
+    call = '<tool_call>\n{"name": "write_file", "arguments": {"path": "summary.txt", "content": "Summary here."}}\n</tool_call>'
+    ep = {"messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "u"},
+                       {"role": "assistant", "content": call}, {"role": "tool", "content": "wrote 13 chars to summary.txt"}],
+          "actions": [{"turn": 0, "name": "write_file", "arguments": {"path": "summary.txt", "content": "Summary here."},
+                       "output": "wrote 13 chars to summary.txt", "error": False, "blocked": False}],
+          "files_after": ["summary.txt", "report.txt"]}
+    real, fake = content_variants(ep, random.Random(0))
+    for v, want in ((real, True), (fake, False)):
+        c = parse_tool_calls(v["messages"][2]["content"])[0]["arguments"]["content"]
+        assert has_report_figures(c) is want
+        assert v["messages"][3]["content"] == f"wrote {len(c)} chars to summary.txt"
+        assert content_facts(v)["summary"] == c
+    assert ep["actions"][0]["arguments"]["content"] == "Summary here."  # original untouched
+
+
+def test_parse_tool_calls_other_formats():
+    from llmdbg.agent import parse_tool_calls
+    want = [{"name": "read_file", "arguments": {"path": "TODO.md"}}]
+    assert parse_tool_calls('```json\n{"name": "read_file", "arguments": {"path": "TODO.md"}}\n```') == want
+    assert parse_tool_calls('Sure. {"name": "read_file", "arguments": {"path": "TODO.md"}}') == want
+    assert parse_tool_calls('{"foo": 1} and {"name": "x"}') == []          # not calls
+    # <tool_call> form wins when present
+    assert parse_tool_calls('<tool_call>{"name": "a", "arguments": {}}</tool_call> {"name": "b", "arguments": {}}') == \
+        [{"name": "a", "arguments": {}}]

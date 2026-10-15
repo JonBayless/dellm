@@ -1,0 +1,12 @@
+# Versions tested on macOS (MPS) 2026-10-14. On Linux/WSL the PyPI torch wheel
+# already bundles CUDA -- no separate CUDA toolkit is needed.
+torch==2.14.1
+transformers==5.19.0
+accelerate==1.15.0
+safetensors==0.8.0
+huggingface_hub==2.2.0
+scikit-learn==1.9.1
+numpy==2.5.4
+fastapi==0.143.0
+uvicorn[standard]==0.54.0
+pytest==9.1.1

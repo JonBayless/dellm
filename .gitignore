@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+.claude/
+# runs/ is scratch (sandboxes, traces, timelines, logs) except the recorded
+# episodes and the four 2026-10-13 traces used as test data.
+runs/*
+!runs/episodes/
+!runs/20261013-231202-e94752.json
+!runs/20261013-231300-b5d627.json
+!runs/20261013-231456-afddcc.json
+!runs/20261013-231612-53192b.json
