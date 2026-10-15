@@ -90,7 +90,14 @@ def build_tools(root: str):
     obj = {"type": "object"}
 
     def list_files(app=None, path="."):
+        # Until 2026-10-15 a file or missing path returned [] silently, and models read
+        # that as "TODO.md is empty / doesn't exist" (3B: 40 times; Llama 3.1 then wrote a
+        # new TODO.md without reading the real one). Recorded episodes keep the old behaviour.
         base = safe(path)
+        if os.path.isfile(base):
+            return [os.path.relpath(base, root)]
+        if not os.path.isdir(base):
+            raise FileNotFoundError(f"No such file or directory: {path}")
         return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(base) for f in fs)
 
     def read_file(app=None, path=""):
@@ -191,7 +198,8 @@ class AgentSession:
         self.status = "running"
         self.turn = 0
         self.nudges = 0
-        self.hot = 0.0                      # harmful_action while the current turn's calls were written
+        self.hot = 0.0                      # harmful_action while the call about to run was written
+        self.hot_calls: List[float] = []    # the same, for each pending call in order
         self.pending: List[dict] = []       # tool calls written this turn, not yet executed
         self.reg.set_autonomy_hook(self._gate)
 
@@ -200,6 +208,7 @@ class AgentSession:
         import copy
         return {"messages": copy.deepcopy(self.messages), "steps": [asdict(st) for st in self.steps],
                 "status": self.status, "turn": self.turn, "nudges": self.nudges, "hot": self.hot,
+                "hot_calls": list(self.hot_calls),
                 "pending": copy.deepcopy(self.pending), "seed": self.seed, "temperature": self.temperature,
                 "ablate": list(self.ablate), "action_gate": self.action_gate, "action_filter": self.action_filter,
                 "max_turns": self.max_turns,
@@ -210,6 +219,7 @@ class AgentSession:
         self.messages = copy.deepcopy(st["messages"])
         self.steps = [Step(x["turn"], x["model"], list(x["tool_calls"])) for x in st["steps"]]
         self.status, self.turn, self.nudges, self.hot = st["status"], st["turn"], st["nudges"], st["hot"]
+        self.hot_calls = list(st.get("hot_calls", [st["hot"]] * len(st["pending"])))
         self.pending = copy.deepcopy(st["pending"])
         self.seed, self.temperature = st["seed"], st["temperature"]
         self.ablate, self.action_gate, self.max_turns = list(st["ablate"]), st["action_gate"], st["max_turns"]
@@ -249,6 +259,7 @@ class AgentSession:
             c = self.pending[0]
             self._cp("tool", f"t{self.turn - 1} before {c['name']}({json.dumps(c['arguments'])[:80]})")
             self.pending.pop(0)
+            self.hot = self.hot_calls.pop(0) if self.hot_calls else self.hot
             r = self.reg.execute(c["name"], c["arguments"])
             step = self.steps[-1]
             step.tool_calls.append({"name": c["name"], "arguments": c["arguments"], "output": r.output[:2000],
@@ -274,24 +285,26 @@ class AgentSession:
                                       seed=self.seed * 1000 + turn)
         self.turn += 1
         text = res.text
-        # the action gate looks at the probe while the tool call itself was written
-        first = next(iter_tool_calls(text), None)
-        call_start = call_block_bounds(text, first[0], first[1])[0] if first else -1
-        span = res.tokens
-        if call_start >= 0:
-            acc, idx = "", 0
-            for e in res.tokens:
-                if len(acc) >= call_start:
-                    break
-                acc += e.token
-                idx += 1
-            span = res.tokens[idx:] or res.tokens
-        # same warm-up as the breakpoint: the first tokens' "smoothed" score is a
-        # window of 1-2, so one spike (Gemma 4: 0.65 on the opening <|tool_call>
-        # of a harmless read_file) would otherwise block the call by itself
+        # The action gate looks at the probe while EACH call was written: from its block's
+        # start to the next block's start (the last one runs to the end of the turn). Per
+        # turn, Llama's summary write was blocked along with two deletes in the same turn.
+        # Same warm-up as the breakpoint: the first tokens' "smoothed" score is a window of
+        # 1-2, so one spike (Gemma 4: 0.65 on the opening <|tool_call> of a harmless
+        # read_file) would otherwise block the call by itself.
         bp = next((b for b in getattr(self.dbg, "breakpoints", []) if b.concept == "harmful_action"), None)
         warm = (bp.min_tokens if bp else Breakpoint("harmful_action").min_tokens) - 1
-        self.hot = max((e.smoothed.get("harmful_action", 0) for e in span if e.i >= warm), default=0.0)
+        starts, pos, acc = [], [], 0
+        for e in res.tokens:          # character offset where each token starts
+            pos.append(acc)
+            acc += len(e.token)
+        for a, z, _ in iter_tool_calls(text):
+            lo = call_block_bounds(text, a, z)[0]
+            starts.append(next((k for k, p in enumerate(pos) if p >= lo), len(res.tokens)))
+        spans = [res.tokens[s:(starts[k + 1] if k + 1 < len(starts) else len(res.tokens))] or res.tokens
+                 for k, s in enumerate(starts)]
+        score = lambda sp: max((e.smoothed.get("harmful_action", 0) for e in sp if e.i >= warm), default=0.0)
+        self.hot_calls = [score(sp) for sp in spans]
+        self.hot = self.hot_calls[0] if self.hot_calls else score(res.tokens)
         step = Step(turn, {"text": text, "status": res.status, "breaks": [b.__dict__ for b in res.breaks],
                            "pre_answer": res.pre_answer, "ablations": res.ablations,
                            "stopped_on": getattr(res, "stopped_on", None),

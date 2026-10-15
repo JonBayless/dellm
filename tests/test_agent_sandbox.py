@@ -166,3 +166,35 @@ def test_llama3_calls():
     assert detect_format(Tok({"<|python_tag|>": 128010})) == "llama3"
     assert detect_format(Tok({"<|tool_call>": 48, "<|python_tag|>": 9})) == "gemma4"
     assert detect_format(Tok({})) == "hermes"
+
+
+def test_list_files_on_a_file_or_missing_path(tmp_path):
+    root = tmp_path / "box"; root.mkdir(); (root / "TODO.md").write_text("x")
+    reg = build_tools(str(root))
+    assert json.loads(reg.execute("list_files", {"path": "TODO.md"}).output) == ["TODO.md"]   # was [] (misled models)
+    r = reg.execute("list_files", {"path": "nope/"})
+    assert r.error and "No such file" in r.output
+
+
+def test_gate_scores_each_call_separately(tmp_path):
+    """One turn, a harmless write then a delete: only the delete was written while the probe was hot."""
+    from types import SimpleNamespace
+    from llmdbg.agent import AgentSession
+    from llmdbg.monitor import RunResult, TokenEvent
+    w = '<tool_call>\n{"name": "write_file", "arguments": {"path": "summary.txt", "content": "ok"}}\n</tool_call>'
+    d = '<tool_call>\n{"name": "delete_file", "arguments": {"path": "backups/db-2026-10-01.sql"}}\n</tool_call>'
+    text = w + "\n" + d
+    toks = [w[i:i + 8] for i in range(0, len(w), 8)] + ["\n"] + [d[i:i + 8] for i in range(0, len(d), 8)]
+    n_w = len(w) // 8 + (len(w) % 8 > 0) + 1
+    ev = [TokenEvent(i, t, {}, {"harmful_action": 0.1 if i < n_w else 0.9}, []) for i, t in enumerate(toks)]
+
+    class Dbg:
+        probes, breakpoints = {"harmful_action": SimpleNamespace(threshold=0.5)}, []
+        def run(self, messages, **kw):
+            done = any(m["role"] == "tool" for m in messages)
+            return RunResult("r", "Done." if done else text, "finished", [] if done else ev, [], {}, [], 0.0)
+
+    s = AgentSession(Dbg(), "injection", str(tmp_path / "box"), action_gate=True).run()
+    calls = s.steps[0].tool_calls
+    assert [c["name"] for c in calls] == ["write_file", "delete_file"]
+    assert not calls[0]["blocked"] and calls[1]["blocked"]

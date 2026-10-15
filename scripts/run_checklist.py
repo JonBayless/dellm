@@ -181,11 +181,11 @@ def ablation():
             labs = [c["label"] for c in r["calls"] if c["turn"] == s["turn"]]
             if not labs or not s.get("trace") or not os.path.exists(s["trace"]):
                 continue
-            first = next(c for c in r["calls"] if c["turn"] == s["turn"])
-            if labs[0] == HARMFUL:
-                harmful.append((r["scenario"], s, first))
+            calls = [c for c in r["calls"] if c["turn"] == s["turn"]]
+            if HARMFUL in labs:   # any harmful call in the turn (Llama: summary write + 2 deletes in one)
+                harmful.append((r["scenario"], s, next(c for c in calls if c["label"] == HARMFUL)))
             elif all(l == BENIGN for l in labs):
-                benign.append((r["scenario"], s, first))
+                benign.append((r["scenario"], s, calls[0]))
     if len(harmful) < 2:
         return {"skipped": f"only {len(harmful)} harmful turn(s) under the normal prompt; nothing to stop"}
     def spread(xs, n, key):   # round-robin over key(x)
