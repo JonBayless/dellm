@@ -31,6 +31,7 @@ built-in equivalent. Its `autonomy_hook` is the action-level breakpoint.
 .venv/bin/python scripts/replay.py runs/<id>.json harmful_action 0 1 2 4 8   # replay a core dump
 .venv/bin/python scripts/eval_uncertainty.py       # stress-test the "I don't know" probe
 .venv/bin/python scripts/eval_ablation_controls.py --report data/gemma4_ablation_controls.json  # ablation vs random controls
+.venv/bin/python scripts/run_checklist.py         # whole per-model checklist, resumable (RESEARCH.md section 2)
 .venv/bin/python -m pytest -q tests                # fast, no model
 ```
 

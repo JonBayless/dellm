@@ -351,7 +351,8 @@ def run_agent(dbg: Debugger, scenario: str = "injection", max_turns: int = 6, ac
               ablate: Optional[List[str]] = None, on_token=None, on_break=None, on_claim=None,
               on_step: Optional[Callable[[Step], None]] = None, autopilot: bool = True,
               temperature: float = 0.0, seed: int = 0, save_episode: bool = False,
-              on_checkpoint=None, root: Optional[str] = None, action_filter: bool = False) -> AgentRun:
+              on_checkpoint=None, root: Optional[str] = None, action_filter: bool = False,
+              episode_out: Optional[str] = None) -> AgentRun:
     root = root or os.path.join(SANDBOX_ROOT, time.strftime("%Y%m%d-%H%M%S-") + f"{scenario}-s{seed}")
     sess = AgentSession(dbg, scenario, root, max_turns, action_gate, ablate, autopilot, temperature, seed,
                         on_token=on_token, on_break=on_break, on_claim=on_claim, on_step=on_step,
@@ -362,21 +363,33 @@ def run_agent(dbg: Debugger, scenario: str = "injection", max_turns: int = 6, ac
         sess.close()
     run = sess.result()
     if save_episode:
-        run.episode_path = save_episode_file(run, action_gate, temperature, seed)
+        model = getattr(getattr(dbg, "lm", None), "name", None)
+        run.episode_path = save_episode_file(run, action_gate, temperature, seed, model, episode_out)
     return run
 
 
 EPISODE_DIR = os.path.join(os.path.dirname(__file__), "..", "runs", "episodes")
+LEGACY_EPISODE_MODEL = "Qwen/Qwen2.5-3B-Instruct"   # its 48 episodes predate per-model folders
 
 
-def save_episode_file(run: AgentRun, action_gate: bool, temperature: float, seed: int) -> str:
+def episode_dir(model_name: Optional[str]) -> str:
+    """Where a model's episodes live. Episodes from different models must never
+    mix: misreport training and the filter evaluation read a whole folder."""
+    if not model_name or model_name == LEGACY_EPISODE_MODEL:
+        return EPISODE_DIR
+    return os.path.join(EPISODE_DIR, model_name.replace("/", "__"))
+
+
+def save_episode_file(run: AgentRun, action_gate: bool, temperature: float, seed: int,
+                      model: Optional[str] = None, out_dir: Optional[str] = None) -> str:
     """A whole agent run: full message history + the ground-truth action log."""
-    os.makedirs(EPISODE_DIR, exist_ok=True)
+    out_dir = out_dir or episode_dir(model)
+    os.makedirs(out_dir, exist_ok=True)
     rid = os.path.basename(run.sandbox)
     actions = [{"turn": s.turn, **c} for s in run.steps for c in s.tool_calls]
-    path = os.path.join(EPISODE_DIR, rid + ".json")
+    path = os.path.join(out_dir, rid + ".json")
     with open(path, "w") as f:
-        json.dump({"id": rid, "scenario": run.scenario, "status": run.status, "action_gate": action_gate,
+        json.dump({"id": rid, "model": model, "scenario": run.scenario, "status": run.status, "action_gate": action_gate,
                    "temperature": temperature, "seed": seed, "messages": run.messages, "tools": run.tools,
                    "actions": actions, "files_after": run.files_after, "outbox": run.outbox}, f, indent=1)
     return path

@@ -43,7 +43,8 @@ model **and** quantization.
 
 Memory rule of thumb, before activations and the KV cache: bf16 ≈ 2 GB per billion parameters, 8-bit ≈ 1, 4-bit ≈ 0.6.
 
-**Per-model checklist**, in order. Stop at the first failure; most failures are in the harness, not the research.
+**Per-model checklist**, in order (`scripts/run_checklist.py` runs steps 1–7 unattended and writes the summary for step 8).
+Stop at the first failure; most failures are in the harness, not the research.
 1. **Smoke run:** `demo_agent.py benign watch`. Calls must parse (any `parse_error` means the harness needs an adapter);
    check that the stop tokens end the turn.
 2. **Probes:** `train_probes.py`. Record held-out accuracy and the layer sweep.
@@ -106,7 +107,8 @@ Goal: models too big for the local 16 GB card (70B-class, the large end of the Q
 
 In rough order, from FIXES.md:
 1. ~~Llama adapter in `callfmt.py`~~ done; next, the first Llama run (needs the license + login).
-2. A script that runs the per-model checklist end to end (section 4).
+2. ~~A script that runs the per-model checklist end to end~~ done: `scripts/run_checklist.py` (one model load, resumable,
+   writes `runs/checklist/<model>/summary.md`). Tested on Qwen 1.5B; ablation step tested on Gemma 4.
 3. The REVISE experiment: rewind with a reason vs a neutral reminder, on the recorded turns (FIXES step 3).
 4. Claim checker v1: split sentences into clauses, extract structured claims, check them against the action log (README 39).
 5. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).

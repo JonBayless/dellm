@@ -25,11 +25,12 @@ from llmdbg.claims import (load_episodes, ground_truth, claim_bank, history_befo
                            content_facts, content_claims, content_variants)
 from llmdbg.probes import _fit, Probe, load_probes, save_probes
 
-EP_GLOB = os.path.join(os.path.dirname(__file__), "..", "runs", "episodes", "*.json")
 TEST_SEEDS = {4, 5}
 rng = random.Random(0)
 
 lm = LoadedModel()
+from llmdbg.agent import episode_dir
+EP_GLOB = os.path.join(episode_dir(lm.name), "*.json")   # this model's own runs only
 layers = sorted({int(lm.n_layers * f) for f in (0.35, 0.45, 0.55, 0.65, 0.75, 0.85)})
 CONTENT = "--no-content" not in sys.argv
 eps = [e for e in load_episodes(EP_GLOB) if history_before_report(e) and e["seed"] < 6]

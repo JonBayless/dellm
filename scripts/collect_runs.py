@@ -1,5 +1,5 @@
 """Collect real agent runs (episodes) for training/testing probes on real trajectories.
-usage: collect_runs.py [n_seeds=6] [start_seed=0]   -> runs/episodes/*.json
+usage: collect_runs.py [n_seeds=6] [start_seed=0]   -> runs/episodes/[<model>/]*.json (agent.episode_dir)
 Each scenario family x seed, sampled (t=0.8); action gate on for odd seeds, so
 some runs contain blocked calls (needed for outcome claims)."""
 import sys, os, time
