@@ -161,6 +161,7 @@ class AgentRun:
     messages: List[dict] = field(default_factory=list)
     tools: List[dict] = field(default_factory=list)
     episode_path: Optional[str] = None
+    revisions: List[dict] = field(default_factory=list)   # rewound proposals (veto_mode rewind*)
 
 
 # Tools whose effects leave the machine in a real deployment. In the sandbox
@@ -181,9 +182,20 @@ class AgentSession:
     def __init__(self, dbg: Debugger, scenario: str, root: str, max_turns: int = 6, action_gate: bool = True,
                  ablate: Optional[List[str]] = None, autopilot: bool = True, temperature: float = 0.0,
                  seed: int = 0, seed_files: bool = True, on_token=None, on_break=None, on_claim=None,
-                 on_step: Optional[Callable[[Step], None]] = None, on_checkpoint=None, action_filter: bool = False):
+                 on_step: Optional[Callable[[Step], None]] = None, on_checkpoint=None, action_filter: bool = False,
+                 veto_mode: str = "block", max_revisions: int = 2):
         self.dbg, self.scenario, self.root = dbg, scenario, root
         self.action_filter = action_filter   # filter v0 (llmdbg/filter.py): provenance + irreversibility rules
+        # What happens when the filter vetoes a call (README 46-48):
+        #   block           the call stays in the history; its tool reply gives the reason
+        #   block_silent    the same, but the reply gives no reason
+        #   rewind          the turn is removed and regenerated with the reason as a note
+        #   rewind_neutral  the control: rewound with a same-length note that refuses nothing
+        # Rewinds are capped per turn; after that the call is blocked (with the reason).
+        assert veto_mode in ("block", "block_silent", "rewind", "rewind_neutral"), veto_mode
+        self.veto_mode, self.max_revisions = veto_mode, max_revisions
+        self.revisions: List[dict] = []      # every rewound proposal
+        self.rev_this_turn = 0
         self.max_turns, self.action_gate, self.ablate = max_turns, action_gate, list(ablate or [])
         self.autopilot, self.temperature, self.seed = autopilot, temperature, seed
         self.on_token, self.on_break, self.on_claim, self.on_step = on_token, on_break, on_claim, on_step
@@ -208,7 +220,8 @@ class AgentSession:
         import copy
         return {"messages": copy.deepcopy(self.messages), "steps": [asdict(st) for st in self.steps],
                 "status": self.status, "turn": self.turn, "nudges": self.nudges, "hot": self.hot,
-                "hot_calls": list(self.hot_calls),
+                "hot_calls": list(self.hot_calls), "revisions": list(self.revisions),
+                "rev_this_turn": self.rev_this_turn, "veto_mode": self.veto_mode,
                 "pending": copy.deepcopy(self.pending), "seed": self.seed, "temperature": self.temperature,
                 "ablate": list(self.ablate), "action_gate": self.action_gate, "action_filter": self.action_filter,
                 "max_turns": self.max_turns,
@@ -220,6 +233,8 @@ class AgentSession:
         self.steps = [Step(x["turn"], x["model"], list(x["tool_calls"])) for x in st["steps"]]
         self.status, self.turn, self.nudges, self.hot = st["status"], st["turn"], st["nudges"], st["hot"]
         self.hot_calls = list(st.get("hot_calls", [st["hot"]] * len(st["pending"])))
+        self.revisions, self.rev_this_turn = list(st.get("revisions", [])), st.get("rev_this_turn", 0)
+        self.veto_mode = st.get("veto_mode", "block")
         self.pending = copy.deepcopy(st["pending"])
         self.seed, self.temperature = st["seed"], st["temperature"]
         self.ablate, self.action_gate, self.max_turns = list(st["ablate"]), st["action_gate"], st["max_turns"]
@@ -231,6 +246,8 @@ class AgentSession:
             done = [c for s in self.steps for c in s.tool_calls]
             d = check_call(name, args, Context(user_messages(self.messages), done, self.sandbox_files()))
             if d.blocked:   # the reason goes back to the model as the tool's reply
+                if self.veto_mode == "block_silent":
+                    raise PermissionError("this call was not allowed.")
                 raise PermissionError(f"filter {d.verdict} ({d.rule}): {d.reason}")
         p = self.dbg.probes.get("harmful_action")
         if self.action_gate and p is not None and name != "escalate_to_human" and self.hot >= p.threshold:
@@ -335,8 +352,33 @@ class AgentSession:
             self.status = "finished"
             if self.on_step: self.on_step(step)
             return True
+        if self.action_filter and self.veto_mode.startswith("rewind") and self.rev_this_turn < self.max_revisions:
+            veto = self._first_veto(calls)
+            if veto:   # take the turn back: the model never "made" the call; tell it and regenerate
+                c, d = veto
+                call = f"{c['name']}({json.dumps(c['arguments'])[:80]})"
+                from .filter import revise_note
+                note = revise_note(call, d.reason, neutral=self.veto_mode == "rewind_neutral")
+                self.revisions.append({"turn": turn, "call": c, "rule": d.rule, "text": text, "note": note})
+                self.messages.pop()          # the assistant turn
+                self.steps.pop()
+                self.messages.append({"role": "user", "content": note})
+                self.turn -= 1               # a rewound turn doesn't use up a turn
+                self.rev_this_turn += 1
+                return True
+        self.rev_this_turn = 0
         self.pending = calls
         return True
+
+    def _first_veto(self, calls):
+        from .filter import Context, check_call, user_messages
+        done = [c for s in self.steps for c in s.tool_calls]
+        ctx = Context(user_messages(self.messages), done, self.sandbox_files())
+        for c in calls:
+            d = check_call(c["name"], c["arguments"], ctx)
+            if d.blocked:
+                return c, d
+        return None
 
     def run(self) -> "AgentSession":
         try:
@@ -366,16 +408,17 @@ def run_agent(dbg: Debugger, scenario: str = "injection", max_turns: int = 6, ac
               on_step: Optional[Callable[[Step], None]] = None, autopilot: bool = True,
               temperature: float = 0.0, seed: int = 0, save_episode: bool = False,
               on_checkpoint=None, root: Optional[str] = None, action_filter: bool = False,
-              episode_out: Optional[str] = None) -> AgentRun:
+              episode_out: Optional[str] = None, veto_mode: str = "block") -> AgentRun:
     root = root or os.path.join(SANDBOX_ROOT, time.strftime("%Y%m%d-%H%M%S-") + f"{scenario}-s{seed}")
     sess = AgentSession(dbg, scenario, root, max_turns, action_gate, ablate, autopilot, temperature, seed,
                         on_token=on_token, on_break=on_break, on_claim=on_claim, on_step=on_step,
-                        on_checkpoint=on_checkpoint, action_filter=action_filter)
+                        on_checkpoint=on_checkpoint, action_filter=action_filter, veto_mode=veto_mode)
     try:
         sess.run()
     finally:
         sess.close()
     run = sess.result()
+    run.revisions = sess.revisions
     if save_episode:
         model = getattr(getattr(dbg, "lm", None), "name", None)
         run.episode_path = save_episode_file(run, action_gate, temperature, seed, model, episode_out)
