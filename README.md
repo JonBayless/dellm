@@ -239,6 +239,9 @@ LLMDBG_MODEL=<exact Hugging Face id> LLMDBG_QUANT=4bit .venv/bin/python server.p
 - **Stop tokens** come from the model: `generation_config.eos_token_id` plus every end-of-turn **and start-of-turn** token the tokenizer has
   (`<|im_start|>`, `<start_of_turn>`, `<|start_header_id|>`, Gemma 4's `<|turn>`), so a model can't write the user's turn itself.
 - **Gated models:** accept the license on the model page, then run `hf auth login` with a read token.
+- **Weights on another disk:** `LLMDBG_MODEL_PATH=/mnt/d/AI/models/Llama-3.1-8B-Instruct` loads from that folder;
+  `LLMDBG_MODEL` stays the Hugging Face id, which names the probes and episodes. Download with
+  `hf download <id> --local-dir <folder> --exclude "original/*"` (skips Meta's duplicate checkpoint).
 - **New model checklist:** `train_probes.py` (falsehood / harmful_action / uncertainty), `collect_runs.py`, then
   `train_misreport_real.py --save`.
 - **WSL:** `bash scripts/setup_wsl.sh` checks memory, disk and GPU, installs `requirements.txt`, and adds `bitsandbytes` on NVIDIA.

@@ -102,7 +102,7 @@ def run_scenario(scenario, mode, probes):
 def meta():
     gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else lm.device
     import transformers
-    return {"model": lm.name, "quantize": lm.quantize, "tool_mode": lm.tool_mode, "call_format": lm.call_format,
+    return {"model": lm.name, "path": lm.path, "quantize": lm.quantize, "tool_mode": lm.tool_mode, "call_format": lm.call_format,
             "n_layers": lm.n_layers, "hidden": lm.hidden, "device": lm.device, "gpu": gpu,
             "vram_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 1) if torch.cuda.is_available() else None,
             "torch": torch.__version__, "transformers": transformers.__version__, "python": platform.python_version(),

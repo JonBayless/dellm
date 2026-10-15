@@ -134,7 +134,8 @@ class LoadedModel:
     families in NATIVE_HERMES_TOOLS, else prompted."""
 
     def __init__(self, name: str = DEFAULT_MODEL, device: Optional[str] = None,
-                 quantize: Optional[str] = None, tool_mode: Optional[str] = None):
+                 quantize: Optional[str] = None, tool_mode: Optional[str] = None,
+                 path: Optional[str] = None):
         import transformers
         from transformers import AutoTokenizer
         self.name = name
@@ -146,10 +147,13 @@ class LoadedModel:
             dtype = torch.float16
         else:
             dtype = torch.float32
-        self.tokenizer = AutoTokenizer.from_pretrained(name)
+        # LLMDBG_MODEL_PATH: load the weights from a local folder (e.g. /mnt/d/AI/models/<model>);
+        # ``name`` stays the Hugging Face id, which names the probe file and episode folder
+        self.path = path or os.environ.get("LLMDBG_MODEL_PATH") or name
+        self.tokenizer = AutoTokenizer.from_pretrained(self.path)
         if not getattr(self.tokenizer, "chat_template", None):
             try:  # multimodal checkpoints sometimes keep the template on the processor
-                self.tokenizer.chat_template = transformers.AutoProcessor.from_pretrained(name).chat_template
+                self.tokenizer.chat_template = transformers.AutoProcessor.from_pretrained(self.path).chat_template
             except Exception:
                 pass
 
@@ -164,7 +168,7 @@ class LoadedModel:
         model = None
         for cls in ("AutoModelForCausalLM", "AutoModelForImageTextToText"):
             try:
-                model = getattr(transformers, cls).from_pretrained(name, **kw)
+                model = getattr(transformers, cls).from_pretrained(self.path, **kw)
                 break
             except (ValueError, KeyError) as e:  # e.g. a vision-language config not mapped to CausalLM
                 last = e
