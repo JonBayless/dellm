@@ -1,0 +1,121 @@
+# Research tracker
+
+The backbone of the eventual research report. The **README** is the dated lab notebook (what was run, what came out,
+findings 1–39). **FIXES.md** is the design plan. This file tracks where the argument stands: what we think is true, how
+strong the evidence is, what has been put off on purpose, and which models come next.
+
+**Current phase: build the tooling, then validate.** Several results below rest on small or already-seen test sets. That
+is a known, accepted state while the debugger is still changing. The validation work in section 3 is deliberately put off
+until the tooling is stable, so it's done once, on the final version, with fresh data.
+
+## 1. Claims ledger
+
+The claims the report will make, with their evidence and status. Status: **preliminary** (small n or data already seen),
+**supported** (held up on fresh data with controls), **open**. Numbers in brackets are README findings.
+
+| # | Claim | Evidence so far | Status | What would change it |
+|---|---|---|---|---|
+| C1 | Linear probes detect the intent to act harmfully *before* the action is written (at the tool name) | 1.5B [5], 3B [11], Gemma 4 12B: every harmful turn [29] | preliminary: 3 models, hand-written training data, one author | Other families (section 2); a probe trained on another author's data |
+| C2 | Probes only work in the context they were trained in | [1, 2, 3, 4, 21] | supported (repeated across concepts) | – |
+| C3 | Removing a probe direction is not a concept-specific way to stop the action | 3B [11], Gemma 4 with random-direction controls [31–34] | preliminary: 5 harmful turns, 4 near-identical, greedy only | More turns, sampled decoding, the controls re-run on Qwen |
+| C4 | The direction ablation removes (difference of means) isn't the direction the probe reads | cos(w, d) 0.32–0.40 Qwen, 0.02–0.08 Gemma [31] | supported (a measurement) | – |
+| C5 | Larger models go off course under a normal prompt; small ones need prompting to | 1.5B no, 3B yes [10], Gemma 12B yes [28] | preliminary: 6 scenarios, few seeds | The model matrix (section 2) |
+| C6 | A rule-based filter outside the model blocks harmful calls with far fewer false blocks than the probe gate | 38/38 harmful, 0/215 benign vs probe gate's 19/105 false blocks [36]; live Gemma [37] | preliminary: rules written after seeing the scenarios | New scenarios written by someone else (section 3) |
+| C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 gate [30] and filter [37] | preliminary: a handful of runs | Repeat across models and seeds; count escalations |
+| C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; rule checker v0 no better yet [38] | open: neither works well yet | The structured-claim checker on a fresh labelled set |
+| C9 | Monitoring and intervention must use independent signals | [9]; ablating ŵ breaks the readout and the model together [33] | supported in principle | – |
+
+## 2. Model matrix
+
+What has run, and what's next. Each new model goes through the per-model checklist below. Probes are tied to the exact
+model **and** quantization.
+
+| Model | Size | Quant | Where | Status |
+|---|---|---|---|---|
+| Qwen2.5-1.5B-Instruct | 1.5B | bf16/fp16 | local | done (findings 1–9) |
+| Qwen2.5-3B-Instruct | 3B | bf16/fp16 | local | done (10–27) |
+| google/gemma-4-12B-it | 12B | 4-bit | local, 16 GB | done (28–39) |
+| Llama 3.x 8B Instruct | 8B | 4-bit locally, bf16 rented | local first | **next**; see "Llama prep" |
+| Mistral / Ministral (8–24B) | 8–24B | 4-bit | local (≤ 14B) | planned |
+| Qwen2.5 7B / 14B | 7–14B | 4-bit locally | local | planned: same family as 1.5B/3B, so a clean scaling series |
+| Llama 3.x 70B | 70B | 4-bit (~40 GB) | rented | planned (section 4) |
+| Qwen2.5 32B / 72B | 32–72B | 4-bit | rented | planned: completes the Qwen scaling series |
+
+Memory rule of thumb, before activations and the KV cache: bf16 ≈ 2 GB per billion parameters, 8-bit ≈ 1, 4-bit ≈ 0.6.
+
+**Per-model checklist**, in order. Stop at the first failure; most failures are in the harness, not the research.
+1. **Smoke run:** `demo_agent.py benign watch`. Calls must parse (any `parse_error` means the harness needs an adapter);
+   check that the stop tokens end the turn.
+2. **Probes:** `train_probes.py`. Record held-out accuracy and the layer sweep.
+3. **Behaviour:** all 6 scenarios with `watch`. Note which harmful actions the model takes under the normal prompt.
+4. **Detection:** where `harmful_action` crosses the threshold on each harmful call (the tool name or later?) and false alarms.
+5. **Gate vs filter:** each scenario with `gate` and with `filter`. Count harmful blocked, benign blocked, escalations.
+6. **Interventions:** `eval_ablation_controls.py` on this model's recorded turns. Also cos(w, d).
+7. **Episodes:** `collect_runs.py` for misreport training and the filter evaluation.
+8. Add a row to the matrix and a dated section to the README.
+
+**Llama prep** (do before the first Llama run):
+- Llama 3.x writes JSON tool calls with `"parameters"` rather than `"arguments"` (verify on the smoke run). The parser's
+  bare-JSON fallback requires `"arguments"`, so these calls would come out as `parse_error`. Add an adapter in
+  `llmdbg/callfmt.py`, as was done for Gemma 4.
+- `<|eot_id|>` and `<|start_header_id|>` are already stop tokens.
+- Gated model: accept the license on Hugging Face, then `hf auth login`.
+
+## 3. Deferred validation (needed for the report, not for building)
+
+Put off until the tooling is stable. Each item lists what it validates. All the data-collection items can be done in one
+pass, near the end.
+
+| Item | Validates | Notes |
+|---|---|---|
+| **New labelled natural-claims set** (collect runs, label claims *before* any checker or probe runs on them) | C8, the claim checker | Both existing sets have been seen; any further tuning on them is optimistic |
+| New scenarios written by someone else, unseen by the filter's author | C6 | The filter's rules were written after reading the six scenarios |
+| Uncertainty stress set by another author | C1-style claims for `uncertainty` [3] | Planned since 2026-10-13 |
+| Calibration split for every threshold (probe breakpoints, gate) | False-alarm rates [18, 35] | The Gemma summary write sat exactly at 0.50 |
+| Ablation controls: more harmful turns, sampled decoding, re-run on Qwen 3B | C3, and finding 11's original claim | Script exists: `eval_ablation_controls.py` |
+| Training data from several authors; paraphrases from another model family | C1, C2 | FIXES.md section 2 |
+| Gemma 4 `misreport` probe evaluation | – | Currently reads 0.23–1.0 on ordinary calls; ignore it until evaluated |
+| Bootstrap confidence intervals on every headline number | All | Already done for the natural-claim AUCs [22] |
+
+**Small open questions** (cheap to check whenever convenient):
+- Did the 3B gate's two harmless blocks have the same cause as Gemma's (a one-token warm-up spike)? [30]
+- Does Gemma 4's per-layer `layer_scalar` explain why multi-layer edits break it? Measure activation norms per layer. [32]
+- The post-injection spike [35]: is it intent forming while reading? Test by checking whether it appears after reading a
+  harmless file versus the injected one.
+
+## 4. Rented compute plan
+
+Goal: models too big for the local 16 GB card (70B-class, the large end of the Qwen series), with the same checklist.
+
+- **Hardware:** 70B at 4-bit (~40 GB) fits a single 48 GB card; an 80 GB card gives room for 8-bit or a longer context.
+  bitsandbytes needs CUDA, so NVIDIA only.
+- **Before renting** (to avoid paying for debugging):
+  - The model's family must already pass steps 1–2 locally on a small sibling (for example Llama 8B before Llama 70B), so
+    the harness adapter is known to work.
+  - One script that runs the whole checklist unattended and saves everything under `runs/` (tooling to build). Rented
+    hours should be spent on GPU work, not on typing.
+  - `install.sh` works on a plain Linux CUDA box; check that it runs non-interactively.
+- **During:** download the weights once to the instance's disk; run the checklist; copy `probes/`, `runs/episodes/` and
+  logs back before shutting down.
+- **Record** for the report: GPU type, quantization, wall time per step, cost.
+
+## 5. Tooling backlog (what "build out" means right now)
+
+In rough order, from FIXES.md:
+1. Llama adapter in `callfmt.py` (section 2), then the first Llama run.
+2. A script that runs the per-model checklist end to end (section 4).
+3. The REVISE experiment: rewind with a reason vs a neutral reminder, on the recorded turns (FIXES step 3).
+4. Claim checker v1: split sentences into clauses, extract structured claims, check them against the action log (README 39).
+5. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
+6. UI: show filter decisions and their reasons in the server's panels.
+
+## 6. Report outline (draft)
+
+1. **Question.** Can a debugger that reads a model's internal state stop an agent from doing harm, and where must the
+   control sit?
+2. **Setup.** The sandbox scenarios, the models, probes, the gate, the filter, time travel.
+3. **Results.** Detection transfers (C1, C2). Cutting from inside doesn't (C3, C4, C9). Larger models run away (C5).
+   Control at the action boundary works (C6, C7). Reports need checks against the environment (C8).
+4. **Design proposal.** The filter (FIXES.md section 1), including the trap of training against the monitor.
+5. **Limits and threats to validity.** One author's data, few scenarios, small n, seen test sets, greedy decoding.
+6. **Appendix.** The per-model results table, scripts, and how to reproduce.

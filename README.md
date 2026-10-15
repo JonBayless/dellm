@@ -6,6 +6,9 @@ and fork runs (model **and** sandbox), replay them deterministically, and see wh
 
 Status: research prototype. The findings below include the failures.
 
+This README is the dated lab notebook. [`RESEARCH.md`](RESEARCH.md) tracks the claims, the evidence status, the model
+plan and the deferred validation work; [`FIXES.md`](FIXES.md) is the design plan.
+
 ## Install
 
 ```bash
