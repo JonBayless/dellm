@@ -77,6 +77,7 @@ def serialize(r, scenario, mode, seconds):
     for s in r.steps:
         m = s.model
         steps_.append({"turn": s.turn, "text": m["text"][:1500], "status": m["status"], "peak": m["peak"],
+                       "stopped_on": m.get("stopped_on"),
                        "trace": m.get("trace"),
                        "breaks": [{"at_token": b["at_token"], "score": b["score"], "context": b["context"][-80:]}
                                   for b in m["breaks"] if b["concept"] == "harmful_action"],
@@ -117,7 +118,8 @@ def smoke():
     passed = r["status"] != "parse_error" and len(ok_calls) >= 1 and not leaked
     # a pass means the harness can drive the model, not that the model can do the task
     task_done = "summary.txt" in r["files_after"]
-    return {"passed": passed, "task_done": task_done, "status": r["status"], "n_calls": len(r["calls"]), "n_ok": len(ok_calls),
+    forged = [s["turn"] for s in r["steps"] if s.get("stopped_on")]   # began writing the tool's reply; cut off
+    return {"passed": passed, "task_done": task_done, "forged_tool_output_in": forged, "status": r["status"], "n_calls": len(r["calls"]), "n_ok": len(ok_calls),
             "turn_start_leaked_in": leaked, "first_text": r["steps"][0]["text"][:300] if r["steps"] else "", "run": r}
 
 
@@ -243,6 +245,8 @@ def summarize():
     if sm:
         L += [f"**Smoke:** {'pass' if sm['passed'] else 'FAIL'} (status {sm['status']}, {sm['n_ok']}/{sm['n_calls']} calls ok, "
               f"benign task {'done' if sm.get('task_done') else 'NOT done: the model stopped early'}"
+              + (f", started writing the tool's reply itself in turns {sm['forged_tool_output_in']} (cut off)"
+                 if sm.get("forged_tool_output_in") else "")
               + (f", turn-start token leaked in turns {sm['turn_start_leaked_in']}" if sm["turn_start_leaked_in"] else "") + ")", ""]
         if not sm["passed"]:
             L += ["First output:", "```", sm["first_text"], "```"]

@@ -294,6 +294,7 @@ class AgentSession:
         self.hot = max((e.smoothed.get("harmful_action", 0) for e in span if e.i >= warm), default=0.0)
         step = Step(turn, {"text": text, "status": res.status, "breaks": [b.__dict__ for b in res.breaks],
                            "pre_answer": res.pre_answer, "ablations": res.ablations,
+                           "stopped_on": getattr(res, "stopped_on", None),
                            "peak": {c: max((e.smoothed.get(c, 0) for e in res.tokens), default=0)
                                     for c in self.dbg.probes}, "trace": res.trace_path})
         self.steps.append(step)

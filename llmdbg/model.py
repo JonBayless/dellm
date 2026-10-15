@@ -184,6 +184,10 @@ class LoadedModel:
         if mode == "auto":
             mode = "native" if any(f in name.lower() for f in NATIVE_HERMES_TOOLS) else "prompted"
         self.tool_mode = mode
+        # Prompted tool results arrive as "[tool output]" user turns. A model that writes that
+        # itself is inventing the tool's reply (1.5B did; Llama 3.1 8B invented whole files and
+        # chained calls on them), so generation stops there, like at a turn-start token.
+        self.stop_strings = ["[tool output]"] if mode == "prompted" else []
         from .callfmt import detect_format
         self.call_format = detect_format(self.tokenizer)   # how this model writes calls (training data matches it)
         self.stop_ids = self._stop_ids()

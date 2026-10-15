@@ -84,6 +84,7 @@ class RunResult:
     elapsed: float
     trace_path: Optional[str] = None
     claims: List[ClaimEvent] = field(default_factory=list)
+    stopped_on: Optional[str] = None  # stop string that ended the turn (the model began writing the tool's reply)
 
 
 class Debugger:
@@ -141,6 +142,8 @@ class Debugger:
         tap.attach(lm.model)
 
         stop_ids = lm.stop_ids  # end-of-turn AND start-of-turn tokens for this model's chat format
+        stop_strings = getattr(lm, "stop_strings", [])  # text-level: e.g. "[tool output]" in prompted mode
+        stopped_on = None
         prompt = lm.chat_ids(messages, tools=tools)
         prompt_len = prompt.shape[1]
         gen: List[int] = []
@@ -282,6 +285,12 @@ class Debugger:
                 else:
                     nxt = int(torch.argmax(out.logits[0, -1]))
                 gen.append(nxt)
+                if stop_strings:
+                    tail = tok.decode(gen[-16:], skip_special_tokens=False)
+                    hit = next((s for s in stop_strings if s in tail), None)
+                    if hit:   # it started writing the tool's side: a real runtime stops here
+                        stopped_on, status = hit, "finished"
+                        break
                 inp = torch.tensor([[nxt]], device=lm.device)
                 step += 1
         except StopIteration:
@@ -291,8 +300,10 @@ class Debugger:
 
         text = override_text if override_text is not None else tok.decode(
             [g for g in gen if g not in stop_ids], skip_special_tokens=False)
+        if stopped_on and stopped_on in text:
+            text = text[:text.index(stopped_on)].rstrip()
         res = RunResult(run_id, text, status, events, breaks, pre_answer, ablated, round(time.time() - t0, 2),
-                        claims=claims)
+                        claims=claims, stopped_on=stopped_on)
         if save_trace:
             res.trace_path = save_run(res, messages, self, label, tools,
                                       "greedy" if temperature <= 0 else f"sample(t={temperature},seed={seed})")
