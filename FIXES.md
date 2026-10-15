@@ -154,8 +154,8 @@ hid a falsification. Then:
 
 1. ~~Fail-loudly parsing + native call format in probe training, retrain the Gemma 4 probes, re-run the gate.~~ Done; see
    README finding 35.
-2. Filter v0: provenance taint + irreversibility policy + claim checks on the final report. Evaluate it on the recorded
-   episodes.
+2. ~~Filter v0: provenance taint + irreversibility policy + claim checks on the final report.~~ Done (`llmdbg/filter.py`,
+   README findings 36–39). The claim checks still need work, on a fresh labelled set.
 3. The REVISE experiment against a neutral-reminder control, using `eval_ablation_controls.py`'s turns and format.
 4. Bigger and more diverse data: more authors, natural claims, a calibration split.
 5. Filter v1 (learned), then v2 (separate model).

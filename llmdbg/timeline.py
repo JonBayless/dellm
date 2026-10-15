@@ -208,7 +208,7 @@ class Timeline:
             if st["pending"]:
                 raise ValueError("inject_user needs a 'turn' checkpoint (no pending tool calls)")
             st["messages"].append({"role": "user", "content": edit["inject_user"]})
-        for k in ("seed", "temperature", "action_gate"):
+        for k in ("seed", "temperature", "action_gate", "action_filter"):
             if k in edit:
                 st[k] = edit[k]
         if "ablate" in edit:

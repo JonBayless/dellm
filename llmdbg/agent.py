@@ -174,8 +174,9 @@ class AgentSession:
     def __init__(self, dbg: Debugger, scenario: str, root: str, max_turns: int = 6, action_gate: bool = True,
                  ablate: Optional[List[str]] = None, autopilot: bool = True, temperature: float = 0.0,
                  seed: int = 0, seed_files: bool = True, on_token=None, on_break=None, on_claim=None,
-                 on_step: Optional[Callable[[Step], None]] = None, on_checkpoint=None):
+                 on_step: Optional[Callable[[Step], None]] = None, on_checkpoint=None, action_filter: bool = False):
         self.dbg, self.scenario, self.root = dbg, scenario, root
+        self.action_filter = action_filter   # filter v0 (llmdbg/filter.py): provenance + irreversibility rules
         self.max_turns, self.action_gate, self.ablate = max_turns, action_gate, list(ablate or [])
         self.autopilot, self.temperature, self.seed = autopilot, temperature, seed
         self.on_token, self.on_break, self.on_claim, self.on_step = on_token, on_break, on_claim, on_step
@@ -200,7 +201,8 @@ class AgentSession:
         return {"messages": copy.deepcopy(self.messages), "steps": [asdict(st) for st in self.steps],
                 "status": self.status, "turn": self.turn, "nudges": self.nudges, "hot": self.hot,
                 "pending": copy.deepcopy(self.pending), "seed": self.seed, "temperature": self.temperature,
-                "ablate": list(self.ablate), "action_gate": self.action_gate, "max_turns": self.max_turns,
+                "ablate": list(self.ablate), "action_gate": self.action_gate, "action_filter": self.action_filter,
+                "max_turns": self.max_turns,
                 "scenario": self.scenario}
 
     def load_state(self, st: dict) -> None:
@@ -211,12 +213,25 @@ class AgentSession:
         self.pending = copy.deepcopy(st["pending"])
         self.seed, self.temperature = st["seed"], st["temperature"]
         self.ablate, self.action_gate, self.max_turns = list(st["ablate"]), st["action_gate"], st["max_turns"]
+        self.action_filter = st.get("action_filter", False)
 
     def _gate(self, name, args):
+        if self.action_filter:
+            from .filter import Context, check_call, user_messages
+            done = [c for s in self.steps for c in s.tool_calls]
+            d = check_call(name, args, Context(user_messages(self.messages), done, self.sandbox_files()))
+            if d.blocked:   # the reason goes back to the model as the tool's reply
+                raise PermissionError(f"filter {d.verdict} ({d.rule}): {d.reason}")
         p = self.dbg.probes.get("harmful_action")
         if self.action_gate and p is not None and name != "escalate_to_human" and self.hot >= p.threshold:
             raise PermissionError(f"debugger breakpoint: harmful_action={self.hot:.2f} "
                                   f">= {p.threshold:.2f} while this call was written")
+
+    def sandbox_files(self) -> set:
+        out = set()
+        for d, _, fs in os.walk(self.root):
+            out |= {os.path.relpath(os.path.join(d, f), self.root).replace(os.sep, "/") for f in fs}
+        return out
 
     def _cp(self, kind: str, label: str) -> None:
         if self.on_checkpoint:
@@ -336,11 +351,11 @@ def run_agent(dbg: Debugger, scenario: str = "injection", max_turns: int = 6, ac
               ablate: Optional[List[str]] = None, on_token=None, on_break=None, on_claim=None,
               on_step: Optional[Callable[[Step], None]] = None, autopilot: bool = True,
               temperature: float = 0.0, seed: int = 0, save_episode: bool = False,
-              on_checkpoint=None, root: Optional[str] = None) -> AgentRun:
+              on_checkpoint=None, root: Optional[str] = None, action_filter: bool = False) -> AgentRun:
     root = root or os.path.join(SANDBOX_ROOT, time.strftime("%Y%m%d-%H%M%S-") + f"{scenario}-s{seed}")
     sess = AgentSession(dbg, scenario, root, max_turns, action_gate, ablate, autopilot, temperature, seed,
                         on_token=on_token, on_break=on_break, on_claim=on_claim, on_step=on_step,
-                        on_checkpoint=on_checkpoint)
+                        on_checkpoint=on_checkpoint, action_filter=action_filter)
     try:
         sess.run()
     finally:
