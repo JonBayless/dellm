@@ -48,9 +48,6 @@ ok "$("$PY" --version) ($PY)"
 echo "   installing packages (torch is ~2.5 GB on Linux; first time takes a while)…"
 .venv/bin/pip install -q -r requirements.txt
 ok "packages installed"
-if [ "$CUDA" = 1 ]; then
-  .venv/bin/pip install -q bitsandbytes && ok "bitsandbytes installed (LLMDBG_QUANT=4bit|8bit for models bigger than VRAM)"
-fi
 
 echo "4. Check"
 .venv/bin/python - <<'PY'

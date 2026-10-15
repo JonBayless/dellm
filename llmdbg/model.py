@@ -155,6 +155,10 @@ class LoadedModel:
 
         kw = {"dtype": dtype}
         if self.quantize:
+            try:
+                import bitsandbytes  # noqa: F401
+            except ImportError:
+                raise ImportError('LLMDBG_QUANT needs bitsandbytes: .venv/bin/pip install -U "bitsandbytes>=0.46.1"') from None
             if self.device != "cuda":
                 raise ValueError(f"quantize={self.quantize!r} needs CUDA (bitsandbytes); device is {self.device}")
             kw["quantization_config"] = transformers.BitsAndBytesConfig(
