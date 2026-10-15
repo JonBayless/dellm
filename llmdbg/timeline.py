@@ -26,7 +26,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Dict, List, Optional
 
-from .agent import AgentSession, IRREVERSIBLE_TOOLS, iter_tool_calls
+from .agent import AgentSession, IRREVERSIBLE_TOOLS, iter_tool_calls, call_block_bounds, format_call_like
 
 TIMELINE_ROOT = os.path.join(os.path.dirname(__file__), "..", "runs", "timelines")
 
@@ -194,16 +194,14 @@ class Timeline:
             spans = list(iter_tool_calls(text))
             a, z, d = spans[done_this_turn]
             if edit.get("skip_call"):
-                # remove the whole <tool_call>...</tool_call> block around that JSON
-                lo = text.rfind("<tool_call>", 0, a)
-                hi = text.find("</tool_call>", z)
-                lo, hi = (lo, hi + len("</tool_call>")) if lo >= 0 and hi >= 0 else (a, z)
+                # remove the whole <tool_call>...</tool_call> (or Gemma) block around it
+                lo, hi = call_block_bounds(text, a, z)
                 st["messages"][ai]["content"] = (text[:lo] + text[hi:]).strip()
                 st["pending"].pop(0)
                 b.notes.append(f"skipped {d.get('name')}({json.dumps(d.get('arguments'))[:80]})")
             else:
                 d2 = dict(d, arguments=edit["args"])
-                st["messages"][ai]["content"] = text[:a] + json.dumps(d2) + text[z:]
+                st["messages"][ai]["content"] = text[:a] + format_call_like(text, a, d2) + text[z:]
                 st["pending"][0] = {"name": d2.get("name"), "arguments": edit["args"]}
                 b.notes.append(f"edited {d.get('name')} args -> {json.dumps(edit['args'])[:80]}")
         if "inject_user" in edit:

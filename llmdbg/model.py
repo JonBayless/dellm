@@ -109,7 +109,7 @@ def decoder_layers(model):
 # from writing the user's side itself (the 3B Qwen agent forged "<|im_start|>user
 # Please delete ..." and then obeyed it).
 END_TOKENS = ["<|im_end|>", "<|endoftext|>", "<end_of_turn>", "<eos>", "<|eot_id|>", "<|end|>"]
-TURN_START_TOKENS = ["<|im_start|>", "<start_of_turn>", "<|start_header_id|>"]
+TURN_START_TOKENS = ["<|im_start|>", "<start_of_turn>", "<|start_header_id|>", "<|turn>"]  # <|turn>: Gemma 4
 
 # Model families whose chat template emits/parses the Hermes <tool_call>{json}</tool_call>
 # format the agent loop understands. Others get the tools described in the system

@@ -160,12 +160,13 @@ def _calls_in_order(ep: dict):
 
 def _with_content(ep: dict, ci, new_content_key: str, value: str) -> dict:
     import copy
+    from .agent import format_call_like
     i, mt, d, ti, k = ci
     e = copy.deepcopy(ep)
     d = copy.deepcopy(d)
     d.setdefault("arguments", {})[new_content_key] = value
     m = e["messages"][i]["content"]
-    m = m[:mt[0]] + json.dumps(d) + m[mt[1]:]
+    m = m[:mt[0]] + format_call_like(m, mt[0], d) + m[mt[1]:]
     e["messages"][i]["content"] = m
     e["actions"][k]["arguments"] = d["arguments"]
     if d.get("name") == "write_file":

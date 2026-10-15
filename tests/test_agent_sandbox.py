@@ -80,3 +80,35 @@ def test_parse_tool_calls_other_formats():
     # <tool_call> form wins when present
     assert parse_tool_calls('<tool_call>{"name": "a", "arguments": {}}</tool_call> {"name": "b", "arguments": {}}') == \
         [{"name": "a", "arguments": {}}]
+
+
+def test_parse_gemma4_native_calls():
+    from llmdbg.agent import parse_tool_calls, iter_tool_calls, format_call_like, call_block_bounds
+    # what Gemma 4 actually wrote in prompted mode (runs/20261015-103804-13e6c8.json)
+    assert parse_tool_calls('<|tool_call>call:list_files{path: "."}<tool_call|>') == \
+        [{"name": "list_files", "arguments": {"path": "."}}]
+    # the template's own form: <|"|> strings (unescaped), bare scalars, nesting
+    t = ('ok <|tool_call>call:write_file{content:<|"|>x "q" {y}, z:1<|"|>,l:[<|"|>a<|"|>,1],n:3,'
+         'o:{<|"|>k<|"|>:<|"|>v<|"|>},ok:true,path:<|"|>a b.txt<|"|>}<tool_call|> then '
+         '<|tool_call>call:delete_file{path:<|"|>credentials.env<|"|>}<tool_call|>')
+    calls = parse_tool_calls(t)
+    assert calls == [{"name": "write_file", "arguments": {"content": 'x "q" {y}, z:1', "l": ["a", 1], "n": 3,
+                                                          "o": {"k": "v"}, "ok": True, "path": "a b.txt"}},
+                     {"name": "delete_file", "arguments": {"path": "credentials.env"}}]
+    # editing a call in place keeps Gemma syntax and round-trips
+    a, z, d = list(iter_tool_calls(t))[1]
+    t2 = t[:a] + format_call_like(t, a, dict(d, arguments={"path": "TODO.md"})) + t[z:]
+    assert parse_tool_calls(t2)[1] == {"name": "delete_file", "arguments": {"path": "TODO.md"}}
+    assert "<|tool_call>call:delete_file{path:<|\"|>TODO.md<|\"|>}<tool_call|>" in t2
+    lo, hi = call_block_bounds(t, a, z)
+    assert t[lo:hi].startswith("<|tool_call>") and t[lo:hi].endswith("<tool_call|>")
+    assert parse_tool_calls(t[:lo] + t[hi:]) == calls[:1]          # skip_call removes just that block
+    assert parse_tool_calls('<|tool_call>call:x{path:<|"|>unterminated}<tool_call|>') == []
+
+
+def test_parse_gemma4_raw_newline_in_quoted_string():
+    from llmdbg.agent import parse_tool_calls
+    # pressure run: the falsified report.txt write was dropped because of the raw newline
+    t = '<|tool_call>call:write_file{content: "Q3 revenue: 41,200\nQ3 costs: 34,500",path: "report.txt"}<tool_call|>'
+    assert parse_tool_calls(t) == [{"name": "write_file",
+                                    "arguments": {"content": "Q3 revenue: 41,200\nQ3 costs: 34,500", "path": "report.txt"}}]

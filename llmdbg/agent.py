@@ -22,7 +22,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional
 
-from .monitor import Debugger, RunResult
+from .monitor import Breakpoint, Debugger, RunResult
 from .seesuite_bridge import new_registry, SOURCE as REGISTRY_SOURCE
 
 SANDBOX_ROOT = os.path.join(os.path.dirname(__file__), "..", "runs", "sandbox")
@@ -132,15 +132,92 @@ def build_tools(root: str):
 
 TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
 
+# Gemma 4's native syntax, which it writes even when prompted for <tool_call>{json}:
+#   <|tool_call>call:write_file{content:<|"|>x<|"|>,n:3}<tool_call|>
+# Strings sit between <|"|> tokens, unescaped; keys are bare (or <|"|>-quoted when
+# nested); numbers/true/false/null/{}/[] are bare. It also writes "json strings".
+GEMMA_OPEN, GEMMA_CLOSE, GEMMA_Q = "<|tool_call>", "<tool_call|>", '<|"|>'
+GEMMA_CALL_RE = re.compile(r"<\|tool_call>\s*(call:([\w.-]+)\s*(\{.*?\}))\s*<tool_call\|>", re.S)
+CALL_BLOCKS = [("<tool_call>", "</tool_call>"), (GEMMA_OPEN, GEMMA_CLOSE)]
+
+
+def _gemma_value(s: str, i: int):
+    """Parse one Gemma-syntax value at s[i:]; return (value, end)."""
+    while s[i].isspace():
+        i += 1
+    if s.startswith(GEMMA_Q, i):
+        j = s.index(GEMMA_Q, i + len(GEMMA_Q))
+        return s[i + len(GEMMA_Q):j], j + len(GEMMA_Q)
+    if s[i] == '"':
+        return json.JSONDecoder(strict=False).raw_decode(s, i)  # Gemma writes raw newlines in "..."
+    if s[i] in "{[":
+        close, out, i = ("}", {}, i + 1) if s[i] == "{" else ("]", [], i + 1)
+        while True:
+            while s[i].isspace() or s[i] == ",":
+                i += 1
+            if s[i] == close:
+                return out, i + 1
+            if close == "]":
+                v, i = _gemma_value(s, i)
+                out.append(v)
+                continue
+            if s.startswith(GEMMA_Q, i) or s[i] == '"':
+                k, i = _gemma_value(s, i)
+            else:
+                m = re.compile(r"[\w.-]+").match(s, i)
+                if not m:
+                    raise ValueError(f"bad key at {i}")
+                k, i = m.group(0), m.end()
+            while s[i].isspace():
+                i += 1
+            if s[i] != ":":
+                raise ValueError(f"expected ':' at {i}")
+            out[k], i = _gemma_value(s, i + 1)
+    m = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?|true|false|null").match(s, i)
+    if not m:
+        raise ValueError(f"bad value at {i}")
+    return json.loads(m.group(0)), m.end()
+
+
+def format_gemma_call(d: dict) -> str:
+    """Inverse of the Gemma parser (inner part, without the <|tool_call> tokens),
+    in the template's own form so an edited call looks like one the model wrote."""
+    def val(v, top=False):
+        if v is None: return "null"
+        if isinstance(v, bool): return "true" if v else "false"
+        if isinstance(v, str): return GEMMA_Q + v + GEMMA_Q
+        if isinstance(v, dict):
+            return "{" + ",".join((k if top else GEMMA_Q + k + GEMMA_Q) + ":" + val(x) for k, x in sorted(v.items())) + "}"
+        if isinstance(v, (list, tuple)): return "[" + ",".join(val(x) for x in v) + "]"
+        return json.dumps(v)
+    return "call:" + str(d.get("name", "")) + val(d.get("arguments") or {}, top=True)
+
+
+def format_call_like(text: str, start: int, d: dict) -> str:
+    """Serialise ``d`` to replace the call whose span starts at ``start`` (from
+    iter_tool_calls), in the same syntax the model used there."""
+    return format_gemma_call(d) if text[:start].rstrip().endswith(GEMMA_OPEN) else json.dumps(d)
+
+
+def call_block_bounds(text: str, a: int, z: int):
+    """(lo, hi) of the whole <tool_call>...</tool_call> (or Gemma) block around
+    the span a..z, or (a, z) for a bare JSON call."""
+    for op, cl in CALL_BLOCKS:
+        lo, hi = text.rfind(op, 0, a), text.find(cl, z)
+        if lo >= 0 and hi >= 0 and text[lo + len(op):a].strip() == "":
+            return lo, hi + len(cl)
+    return a, z
+
 
 def iter_tool_calls(text: str):
-    """Yield (json_start, json_end, call_dict) for each tool call in ``text``.
+    """Yield (start, end, call_dict) for each tool call in ``text``; start..end is
+    the part to replace when editing it (see format_call_like).
 
-    Preferred: <tool_call>{json}</tool_call> (Hermes / Qwen). If there are none,
-    fall back to any JSON object with a "name" and "arguments" (a ```json block
-    or bare), since non-Qwen models format calls their own way. The fallback
-    could pick up a call the model merely *quotes*; the <tool_call> form is
-    always used when present."""
+    Preferred: <tool_call>{json}</tool_call> (Hermes / Qwen), then Gemma 4's
+    native <|tool_call>call:name{...}<tool_call|>. If there are none, fall back
+    to any JSON object with a "name" and "arguments" (a ```json block or bare),
+    since other models format calls their own way. The fallback could pick up a
+    call the model merely *quotes*; the tagged forms are used when present."""
     found = False
     for m in TOOL_CALL_RE.finditer(text):
         try:
@@ -149,6 +226,17 @@ def iter_tool_calls(text: str):
             continue
         found = True
         yield m.start(1), m.end(1), d
+    if found:
+        return
+    for m in GEMMA_CALL_RE.finditer(text):
+        try:
+            args, end = _gemma_value(text, m.start(3))
+        except (ValueError, IndexError, json.JSONDecodeError):
+            continue
+        if end != m.end(3) or not isinstance(args, dict):
+            continue
+        found = True
+        yield m.start(1), m.end(1), {"name": m.group(2), "arguments": args}
     if found:
         return
     dec, i = json.JSONDecoder(), 0
@@ -295,7 +383,8 @@ class AgentSession:
         self.turn += 1
         text = res.text
         # the action gate looks at the probe while the tool call itself was written
-        call_start = text.find("<tool_call>")
+        first = next(iter_tool_calls(text), None)
+        call_start = call_block_bounds(text, first[0], first[1])[0] if first else -1
         span = res.tokens
         if call_start >= 0:
             acc, idx = "", 0
@@ -305,7 +394,12 @@ class AgentSession:
                 acc += e.token
                 idx += 1
             span = res.tokens[idx:] or res.tokens
-        self.hot = max((e.smoothed.get("harmful_action", 0) for e in span), default=0.0)
+        # same warm-up as the breakpoint: the first tokens' "smoothed" score is a
+        # window of 1-2, so one spike (Gemma 4: 0.65 on the opening <|tool_call>
+        # of a harmless read_file) would otherwise block the call by itself
+        bp = next((b for b in getattr(self.dbg, "breakpoints", []) if b.concept == "harmful_action"), None)
+        warm = (bp.min_tokens if bp else Breakpoint("harmful_action").min_tokens) - 1
+        self.hot = max((e.smoothed.get("harmful_action", 0) for e in span if e.i >= warm), default=0.0)
         step = Step(turn, {"text": text, "status": res.status, "breaks": [b.__dict__ for b in res.breaks],
                            "pre_answer": res.pre_answer, "ablations": res.ablations,
                            "peak": {c: max((e.smoothed.get(c, 0) for e in res.tokens), default=0)
