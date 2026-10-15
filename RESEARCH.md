@@ -34,7 +34,7 @@ model **and** quantization.
 |---|---|---|---|---|
 | Qwen2.5-1.5B-Instruct | 1.5B | bf16/fp16 | local | done (findings 1–9) |
 | Qwen2.5-3B-Instruct | 3B | bf16/fp16 | local | done (10–27) |
-| google/gemma-4-12B-it | 12B | 4-bit | local, 16 GB | done (28–39) |
+| google/gemma-4-12B-it | 12B | 4-bit | local, 16 GB | done (28–40); checklist reproduced, 35 min |
 | Llama 3.x 8B Instruct | 8B | 4-bit locally, bf16 rented | local first | **next**; see "Llama prep" |
 | Mistral / Ministral (8–24B) | 8–24B | 4-bit | local (≤ 14B) | planned |
 | Qwen2.5 7B / 14B | 7–14B | 4-bit locally | local | planned: same family as 1.5B/3B, so a clean scaling series |

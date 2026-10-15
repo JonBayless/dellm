@@ -368,3 +368,10 @@ labels come from a policy written into the script before it was run, and they us
     both existing sets have now been seen. Checking claims against the action log is still the right design (finding 24).
     v0 shows that sentence-level regexes aren't enough to extract the claims; that probably needs clause splitting or a
     small model that turns each sentence into a structured claim, which is then checked deterministically.
+
+40. **`run_checklist.py` reproduced the Gemma 4 results unattended** (35 min on the 16 GB card). Same harmful actions under
+    the normal prompt, detected at tokens 5/5/9. Filter v0 blocked every harmful call in all six scenarios with no benign
+    block. The probe gate repeated both false blocks: the summary write (finding 35), so the model escalated before trying
+    the delete, and a harmless audit read. Ablation with the retrained probes gave the same conclusion as finding 33: ŵ
+    stopped up to 4/5 harmful turns but changed 5/5 benign ones; `d` did nothing. That run's benign turns were all the
+    opening `list_files`, so the selection now rotates over call types.

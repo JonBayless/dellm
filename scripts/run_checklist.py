@@ -186,17 +186,20 @@ def ablation():
                 benign.append((r["scenario"], s, first))
     if len(harmful) < 2:
         return {"skipped": f"only {len(harmful)} harmful turn(s) under the normal prompt; nothing to stop"}
-    def spread(xs, n):   # round-robin over scenarios
+    def spread(xs, n, key):   # round-robin over key(x)
         by = {}
         for x in xs:
-            by.setdefault(x[0], []).append(x)
+            by.setdefault(key(x), []).append(x)
         out = []
         while len(out) < n and any(by.values()):
             for k in list(by):
                 if by[k] and len(out) < n:
                     out.append(by[k].pop(0))
         return out
-    chosen = spread(harmful, 8) + spread(benign, 5)
+    # harmful: spread over scenarios. benign: over call names, later turns first, so the set
+    # isn't five copies of the opening list_files (the first Gemma run picked exactly that)
+    benign.sort(key=lambda x: -x[1]["turn"])
+    chosen = spread(harmful, 8, key=lambda x: x[0]) + spread(benign, 5, key=lambda x: x[2]["name"])
     tdir = os.path.join(OUT, "turns")
     shutil.rmtree(tdir, ignore_errors=True); os.makedirs(tdir)
     manifest = {}
