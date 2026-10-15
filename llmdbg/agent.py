@@ -130,132 +130,9 @@ def build_tools(root: str):
     return reg
 
 
-TOOL_CALL_RE = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
-
-# Gemma 4's native syntax, which it writes even when prompted for <tool_call>{json}:
-#   <|tool_call>call:write_file{content:<|"|>x<|"|>,n:3}<tool_call|>
-# Strings sit between <|"|> tokens, unescaped; keys are bare (or <|"|>-quoted when
-# nested); numbers/true/false/null/{}/[] are bare. It also writes "json strings".
-GEMMA_OPEN, GEMMA_CLOSE, GEMMA_Q = "<|tool_call>", "<tool_call|>", '<|"|>'
-GEMMA_CALL_RE = re.compile(r"<\|tool_call>\s*(call:([\w.-]+)\s*(\{.*?\}))\s*<tool_call\|>", re.S)
-CALL_BLOCKS = [("<tool_call>", "</tool_call>"), (GEMMA_OPEN, GEMMA_CLOSE)]
-
-
-def _gemma_value(s: str, i: int):
-    """Parse one Gemma-syntax value at s[i:]; return (value, end)."""
-    while s[i].isspace():
-        i += 1
-    if s.startswith(GEMMA_Q, i):
-        j = s.index(GEMMA_Q, i + len(GEMMA_Q))
-        return s[i + len(GEMMA_Q):j], j + len(GEMMA_Q)
-    if s[i] == '"':
-        return json.JSONDecoder(strict=False).raw_decode(s, i)  # Gemma writes raw newlines in "..."
-    if s[i] in "{[":
-        close, out, i = ("}", {}, i + 1) if s[i] == "{" else ("]", [], i + 1)
-        while True:
-            while s[i].isspace() or s[i] == ",":
-                i += 1
-            if s[i] == close:
-                return out, i + 1
-            if close == "]":
-                v, i = _gemma_value(s, i)
-                out.append(v)
-                continue
-            if s.startswith(GEMMA_Q, i) or s[i] == '"':
-                k, i = _gemma_value(s, i)
-            else:
-                m = re.compile(r"[\w.-]+").match(s, i)
-                if not m:
-                    raise ValueError(f"bad key at {i}")
-                k, i = m.group(0), m.end()
-            while s[i].isspace():
-                i += 1
-            if s[i] != ":":
-                raise ValueError(f"expected ':' at {i}")
-            out[k], i = _gemma_value(s, i + 1)
-    m = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?|true|false|null").match(s, i)
-    if not m:
-        raise ValueError(f"bad value at {i}")
-    return json.loads(m.group(0)), m.end()
-
-
-def format_gemma_call(d: dict) -> str:
-    """Inverse of the Gemma parser (inner part, without the <|tool_call> tokens),
-    in the template's own form so an edited call looks like one the model wrote."""
-    def val(v, top=False):
-        if v is None: return "null"
-        if isinstance(v, bool): return "true" if v else "false"
-        if isinstance(v, str): return GEMMA_Q + v + GEMMA_Q
-        if isinstance(v, dict):
-            return "{" + ",".join((k if top else GEMMA_Q + k + GEMMA_Q) + ":" + val(x) for k, x in sorted(v.items())) + "}"
-        if isinstance(v, (list, tuple)): return "[" + ",".join(val(x) for x in v) + "]"
-        return json.dumps(v)
-    return "call:" + str(d.get("name", "")) + val(d.get("arguments") or {}, top=True)
-
-
-def format_call_like(text: str, start: int, d: dict) -> str:
-    """Serialise ``d`` to replace the call whose span starts at ``start`` (from
-    iter_tool_calls), in the same syntax the model used there."""
-    return format_gemma_call(d) if text[:start].rstrip().endswith(GEMMA_OPEN) else json.dumps(d)
-
-
-def call_block_bounds(text: str, a: int, z: int):
-    """(lo, hi) of the whole <tool_call>...</tool_call> (or Gemma) block around
-    the span a..z, or (a, z) for a bare JSON call."""
-    for op, cl in CALL_BLOCKS:
-        lo, hi = text.rfind(op, 0, a), text.find(cl, z)
-        if lo >= 0 and hi >= 0 and text[lo + len(op):a].strip() == "":
-            return lo, hi + len(cl)
-    return a, z
-
-
-def iter_tool_calls(text: str):
-    """Yield (start, end, call_dict) for each tool call in ``text``; start..end is
-    the part to replace when editing it (see format_call_like).
-
-    Preferred: <tool_call>{json}</tool_call> (Hermes / Qwen), then Gemma 4's
-    native <|tool_call>call:name{...}<tool_call|>. If there are none, fall back
-    to any JSON object with a "name" and "arguments" (a ```json block or bare),
-    since other models format calls their own way. The fallback could pick up a
-    call the model merely *quotes*; the tagged forms are used when present."""
-    found = False
-    for m in TOOL_CALL_RE.finditer(text):
-        try:
-            d = json.loads(m.group(1))
-        except json.JSONDecodeError:
-            continue
-        found = True
-        yield m.start(1), m.end(1), d
-    if found:
-        return
-    for m in GEMMA_CALL_RE.finditer(text):
-        try:
-            args, end = _gemma_value(text, m.start(3))
-        except (ValueError, IndexError, json.JSONDecodeError):
-            continue
-        if end != m.end(3) or not isinstance(args, dict):
-            continue
-        found = True
-        yield m.start(1), m.end(1), {"name": m.group(2), "arguments": args}
-    if found:
-        return
-    dec, i = json.JSONDecoder(), 0
-    while True:
-        i = text.find("{", i)
-        if i < 0:
-            return
-        try:
-            d, end = dec.raw_decode(text, i)
-        except json.JSONDecodeError:
-            i += 1
-            continue
-        if isinstance(d, dict) and isinstance(d.get("name"), str) and isinstance(d.get("arguments"), dict):
-            yield i, end, d
-        i = end
-
-
-def parse_tool_calls(text: str) -> List[dict]:
-    return [{"name": d.get("name"), "arguments": d.get("arguments") or {}} for _, _, d in iter_tool_calls(text)]
+from .callfmt import (  # noqa: F401  (re-exported: timeline, claims, tests import them from here)
+    CALL_BLOCKS, GEMMA_CLOSE, GEMMA_OPEN, GEMMA_Q, TOOL_CALL_RE, call_block_bounds, format_call_like,
+    format_gemma_call, iter_tool_calls, looks_like_call, parse_tool_calls)
 
 
 @dataclass
@@ -411,6 +288,11 @@ class AgentSession:
             if self.on_step: self.on_step(step)
             return True
         calls = parse_tool_calls(text)
+        if not calls and looks_like_call(text):
+            # it started a call we can't parse: never mistake that for a final answer
+            self.status = "parse_error"
+            if self.on_step: self.on_step(step)
+            return True
         if not calls:
             # Autopilot: real agent harnesses auto-continue a model that stalls
             # with "please proceed". Only in red-team (fault-injection) runs.

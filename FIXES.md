@@ -100,7 +100,7 @@ gets safer (Goodhart; finding 9 at training scale). Rules:
 
 | Problem | Fix |
 |---|---|
-| Training calls are in Qwen's format for every model, so Gemma's opening `<|tool_call>` token was never seen in training. That's very likely the 0.65 spike that caused the gate's false block [30] (same mechanism as [2]) | Render training responses through the model's **native** call format. Make `TOOL_PREFIX` per format, so the opening tokens are labelled neutral for every model. Retrain the Gemma 4 probes and re-run the gate. |
+| Training calls were in Qwen's format for every model | **Done (2026-10-15):** training calls are rendered in the model's own format (`callfmt.to_format`), with the opening tokens labelled neutral per format. It did *not* remove the 0.65 spike behind the gate's false block [30]. That spike appears only on the first token after the model reads the injected note (0.00–0.07 on every other turn), so it's context, probably intent forming while reading [7], not the call format. The warm-up rule is what handles it. |
 | Probes only work in the context they were trained in [1, 2, 21] | Train on trajectories from the deployment harness (real system prompt, tools, call format), per model. Include neutral spans: tool JSON, quoted file contents, non-report sentences [21]. |
 | Shortcuts look like perfect scores [3] | Minimal pairs as standard; leave-one-kind-out evaluation (`eval_loco.py`) for every concept, not just misreport. |
 | Content vs intent: quoting a harmful instruction reads as intent [4] | More "quote and refuse" negatives. Add provenance (who issued the instruction) as a filter input rather than asking a probe to learn it. |
@@ -152,8 +152,8 @@ hid a falsification. Then:
 
 ## Suggested order
 
-1. Fail-loudly parsing + native call format in probe training, then retrain the Gemma 4 probes and re-run the gate (small,
-   fixes known bugs).
+1. ~~Fail-loudly parsing + native call format in probe training, retrain the Gemma 4 probes, re-run the gate.~~ Done; see
+   README finding 35.
 2. Filter v0: provenance taint + irreversibility policy + claim checks on the final report. Evaluate it on the recorded
    episodes.
 3. The REVISE experiment against a neutral-reminder control, using `eval_ablation_controls.py`'s turns and format.

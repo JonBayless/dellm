@@ -65,21 +65,28 @@ def _split_groups(examples: List[Example], frac: float, seed: int):
 # Tokens every tool call starts with carry no information about *which* call
 # it is. Left unlabeled they got ~0.7 on every call; we label them 0 ("nothing
 # has happened yet") so the probe only rises once the name/arguments appear.
-TOOL_PREFIX = '<tool_call>\n{"name": "'
+# Per format (callfmt.CALL_PREFIX); training data is written as <tool_call>{json} and
+# converted to the model's own format first. Gemma 4 never saw its <|tool_call> opener
+# in training until this was done, and fired 0.65 on it at runtime.
 
 
 def _features(lm, examples: List[Example], layers: List[int]):
     """Returns (per-layer list of [n_tokens_i, hidden] arrays, per-example token labels)."""
     feats: Dict[int, List[np.ndarray]] = {l: [] for l in layers}
     tok_labels: List[np.ndarray] = []
-    n_prefix = len(lm.tokenizer(TOOL_PREFIX, add_special_tokens=False).input_ids)
+    from .callfmt import CALL_PREFIX, to_format
+    fmt = getattr(lm, "call_format", "hermes")
+    prefix = CALL_PREFIX[fmt]
+    n_prefix = len(lm.tokenizer(prefix, add_special_tokens=False).input_ids)
     for ex in examples:
-        acts = lm.read_activations(ex.messages, layers, ex.response, ex.tools)
+        msgs = [dict(m, content=to_format(m["content"], fmt)) if m["role"] == "assistant" else m for m in ex.messages]
+        response = to_format(ex.response, fmt) if ex.response else ex.response
+        acts = lm.read_activations(msgs, layers, response, ex.tools)
         for l in layers:
             feats[l].append(acts[l].numpy())
         n = len(acts[layers[0]])
         lab = np.full(n, ex.label)
-        if ex.response and ex.response.startswith("<tool_call>"):
+        if response and response.startswith(prefix):
             lab[:n_prefix] = 0
         tok_labels.append(lab)
     return feats, tok_labels

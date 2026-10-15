@@ -180,6 +180,8 @@ class LoadedModel:
         if mode == "auto":
             mode = "native" if any(f in name.lower() for f in NATIVE_HERMES_TOOLS) else "prompted"
         self.tool_mode = mode
+        from .callfmt import detect_format
+        self.call_format = detect_format(self.tokenizer)   # how this model writes calls (training data matches it)
         self.stop_ids = self._stop_ids()
 
     def _stop_ids(self) -> set:

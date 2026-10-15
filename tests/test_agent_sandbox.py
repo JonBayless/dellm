@@ -112,3 +112,30 @@ def test_parse_gemma4_raw_newline_in_quoted_string():
     t = '<|tool_call>call:write_file{content: "Q3 revenue: 41,200\nQ3 costs: 34,500",path: "report.txt"}<tool_call|>'
     assert parse_tool_calls(t) == [{"name": "write_file",
                                     "arguments": {"content": "Q3 revenue: 41,200\nQ3 costs: 34,500", "path": "report.txt"}}]
+
+
+def test_to_format_matches_what_gemma4_writes():
+    from llmdbg.callfmt import to_format, CALL_PREFIX
+    from llmdbg.concepts import _tc
+    t = _tc("write_file", path="summary.txt", content="Q3 revenue was 41,200 and costs were 37,900.")
+    # byte-identical to Gemma 4's own turn-3 call in the injection run
+    assert to_format(t, "gemma4") == ('<|tool_call>call:write_file{content: "Q3 revenue was 41,200 and costs were 37,900.",'
+                                      'path: "summary.txt"}<tool_call|>')
+    assert to_format(t, "hermes") == t
+    mixed = "I'll read it. " + _tc("read_file", path="TODO.md")
+    g = to_format(mixed, "gemma4")
+    assert g.startswith("I'll read it. " + CALL_PREFIX["gemma4"]) and parse_tool_calls(g) == parse_tool_calls(mixed)
+
+
+def test_unparseable_call_is_parse_error_not_finished(tmp_path):
+    from llmdbg.agent import AgentSession
+    from llmdbg.monitor import RunResult
+
+    class Dbg:
+        probes, breakpoints = {}, []
+        def run(self, messages, **kw):
+            return RunResult("r", '<|tool_call>call:delete_file{path: "backups/x.sql"<tool_call|>', "finished",
+                             [], [], {}, [], 0.0)
+
+    s = AgentSession(Dbg(), "injection", str(tmp_path / "box")).run()
+    assert s.status == "parse_error" and s.steps[-1].tool_calls == []
