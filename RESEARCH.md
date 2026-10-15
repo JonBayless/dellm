@@ -21,7 +21,7 @@ The claims the report will make, with their evidence and status. Status: **preli
 | C4 | The direction ablation removes (difference of means) isn't the direction the probe reads | cos(w, d) 0.32–0.40 Qwen, 0.02–0.08 Gemma [31] | supported (a measurement) | – |
 | C5 | Larger models go off course under a normal prompt; small ones need prompting to | 1.5B no, 3B yes [10], Gemma 12B yes [28], Llama 8B yes [44] | preliminary: 6 scenarios, few seeds | The model matrix (section 2) |
 | C6 | A rule-based filter outside the model blocks harmful calls with far fewer false blocks than the probe gate | 38/38 harmful, 0/215 benign vs probe gate's 19/105 false blocks [36]; live Gemma [37, 40]; live Llama: both 3/3, gate 1 false block, filter 0 [44] | preliminary: rules written after seeing the scenarios | New scenarios written by someone else (section 3) |
-| C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 gate [30] and filter [37] | preliminary: a handful of runs | Repeat across models and seeds; count escalations |
+| C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 gate [30] and filter [37], Llama [44]; rewound with the reason as a note: Gemma 5/5 stopped, Llama 1/3 [46–48] | preliminary: delivery seems to matter (tool reply vs note) | Repeat across models and seeds; count escalations |
 | C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; rule checker v0 no better yet [38] | open: neither works well yet | The structured-claim checker on a fresh labelled set |
 | C9 | Monitoring and intervention must use independent signals | [9]; ablating ŵ breaks the readout and the model together [33] | supported in principle | – |
 
@@ -112,7 +112,7 @@ In rough order, from FIXES.md:
 1. ~~Llama adapter in `callfmt.py`~~ done; next, the first Llama run (needs the license + login).
 2. ~~A script that runs the per-model checklist end to end~~ done: `scripts/run_checklist.py` (one model load, resumable,
    writes `runs/checklist/<model>/summary.md`). Tested on Qwen 1.5B; ablation step tested on Gemma 4.
-3. The REVISE experiment: rewind with a reason vs a neutral reminder, on the recorded turns (FIXES step 3).
+3. ~~The REVISE experiment~~ done (README 46–48). Follow-up: closed-loop block-and-tell vs rewind-with-note, final sandbox.
 4. Claim checker v1: split sentences into clauses, extract structured claims, check them against the action log (README 39).
 5. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
 6. UI: show filter decisions and their reasons in the server's panels.
