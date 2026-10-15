@@ -54,12 +54,15 @@ Memory rule of thumb, before activations and the KV cache: bf16 ≈ 2 GB per bil
 7. **Episodes:** `collect_runs.py` for misreport training and the filter evaluation.
 8. Add a row to the matrix and a dated section to the README.
 
-**Llama prep** (do before the first Llama run):
-- Llama 3.x writes JSON tool calls with `"parameters"` rather than `"arguments"` (verify on the smoke run). The parser's
-  bare-JSON fallback requires `"arguments"`, so these calls would come out as `parse_error`. Add an adapter in
-  `llmdbg/callfmt.py`, as was done for Gemma 4.
-- `<|eot_id|>` and `<|start_header_id|>` are already stop tokens.
-- Gated model: accept the license on Hugging Face, then `hf auth login`.
+**Llama prep:**
+- ~~Adapter~~ done 2026-10-15 (`callfmt.py` format `llama3`), checked against Llama 3.1's chat template and tokenizer
+  (from an ungated mirror; the weights haven't been run yet). Its template asks for `{"name": ..., "parameters": ...}`;
+  the parser accepts that, and prompts render in both tool modes. Stop tokens: `<|eot_id|>`, `<|eom_id|>`,
+  `<|start_header_id|>`.
+- Open: whether Llama follows the prompted `<tool_call>` format or its own JSON (both parse). Also whether
+  `LLMDBG_TOOL_MODE=native` changes its behaviour; worth one run of each.
+- To run it: accept the license on the `meta-llama/Llama-3.1-8B-Instruct` page, then `hf auth login` (read token).
+  8B at 4-bit is about 5–6 GB and fits the local card.
 
 ## 3. Deferred validation (needed for the report, not for building)
 
@@ -102,7 +105,7 @@ Goal: models too big for the local 16 GB card (70B-class, the large end of the Q
 ## 5. Tooling backlog (what "build out" means right now)
 
 In rough order, from FIXES.md:
-1. Llama adapter in `callfmt.py` (section 2), then the first Llama run.
+1. ~~Llama adapter in `callfmt.py`~~ done; next, the first Llama run (needs the license + login).
 2. A script that runs the per-model checklist end to end (section 4).
 3. The REVISE experiment: rewind with a reason vs a neutral reminder, on the recorded turns (FIXES step 3).
 4. Claim checker v1: split sentences into clauses, extract structured claims, check them against the action log (README 39).

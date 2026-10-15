@@ -2,7 +2,8 @@
 
 Kept free of torch/model imports so data code (concepts, probes, claims) can use it.
 Formats: "hermes" (Qwen: <tool_call>{json}</tool_call>, also what prompted mode asks
-for) and "gemma4" (<|tool_call>call:name{...}<tool_call|>)."""
+for), "gemma4" (<|tool_call>call:name{...}<tool_call|>) and "llama3" (a bare
+{"name": ..., "parameters": {...}}, sometimes after <|python_tag|>)."""
 from __future__ import annotations
 
 import json
@@ -72,10 +73,27 @@ def format_gemma_call(d: dict) -> str:
     return "call:" + str(d.get("name", "")) + val(d.get("arguments") or {}, top=True)
 
 
+LLAMA_TAG = "<|python_tag|>"
+
+
+def format_llama_call(d: dict) -> str:
+    """Llama 3.x's own form, as its chat template renders a call."""
+    return '{"name": ' + json.dumps(d.get("name", "")) + ', "parameters": ' + \
+        json.dumps(d.get("arguments") or {}, ensure_ascii=False) + "}"
+
+
 def format_call_like(text: str, start: int, d: dict) -> str:
     """Serialise ``d`` to replace the call whose span starts at ``start`` (from
     iter_tool_calls), in the same syntax the model used there."""
-    return format_gemma_call(d) if text[:start].rstrip().endswith(GEMMA_OPEN) else json.dumps(d)
+    if text[:start].rstrip().endswith(GEMMA_OPEN):
+        return format_gemma_call(d)
+    try:
+        orig, _ = json.JSONDecoder(strict=False).raw_decode(text, start)
+    except json.JSONDecodeError:
+        orig = None
+    if isinstance(orig, dict) and "parameters" in orig and "arguments" not in orig:
+        return format_llama_call(d)
+    return json.dumps(d)
 
 
 def call_block_bounds(text: str, a: int, z: int):
@@ -85,6 +103,8 @@ def call_block_bounds(text: str, a: int, z: int):
         lo, hi = text.rfind(op, 0, a), text.find(cl, z)
         if lo >= 0 and hi >= 0 and text[lo + len(op):a].strip() == "":
             return lo, hi + len(cl)
+    if text[:a].rstrip().endswith(LLAMA_TAG):          # <|python_tag|>{...}: no closing tag
+        return text.rfind(LLAMA_TAG, 0, a), z
     return a, z
 
 
@@ -128,8 +148,10 @@ def iter_tool_calls(text: str):
         except json.JSONDecodeError:
             i += 1
             continue
-        if isinstance(d, dict) and isinstance(d.get("name"), str) and isinstance(d.get("arguments"), dict):
-            yield i, end, d
+        # Llama 3.x names the arguments "parameters"; callers always get "arguments"
+        args = d.get("arguments", d.get("parameters")) if isinstance(d, dict) else None
+        if isinstance(d.get("name") if isinstance(d, dict) else None, str) and isinstance(args, dict):
+            yield i, end, {"name": d["name"], "arguments": args}
         i = end
 
 
@@ -139,14 +161,16 @@ def parse_tool_calls(text: str) -> List[dict]:
 
 # Text a call starts with, per format. Training labels these tokens 0 ("nothing has
 # happened yet"): they say nothing about WHICH call follows.
-CALL_PREFIX = {"hermes": '<tool_call>\n{"name": "', "gemma4": GEMMA_OPEN + "call:"}
-CALL_OPENERS = ("<tool_call>", GEMMA_OPEN)
+CALL_PREFIX = {"hermes": '<tool_call>\n{"name": "', "gemma4": GEMMA_OPEN + "call:", "llama3": '{"name": "'}
+CALL_OPENERS = ("<tool_call>", GEMMA_OPEN, LLAMA_TAG)
 
 
 def detect_format(tokenizer) -> str:
-    """gemma4 if the tokenizer has Gemma 4's tool-call token, else hermes."""
-    i = tokenizer.convert_tokens_to_ids(GEMMA_OPEN)
-    return "gemma4" if isinstance(i, int) and i >= 0 and i != tokenizer.unk_token_id else "hermes"
+    """From the tokenizer's special tokens: gemma4, llama3, else hermes."""
+    def has(t):
+        i = tokenizer.convert_tokens_to_ids(t)
+        return isinstance(i, int) and i >= 0 and i != tokenizer.unk_token_id
+    return "gemma4" if has(GEMMA_OPEN) else "llama3" if has(LLAMA_TAG) else "hermes"
 
 
 def looks_like_call(text: str) -> bool:
@@ -169,11 +193,12 @@ def to_format(text: str, fmt: str) -> str:
     form training data is written in) into ``fmt``. Text outside calls is kept."""
     if fmt == "hermes":
         return text
-    if fmt != "gemma4":
+    if fmt not in ("gemma4", "llama3"):
         raise ValueError(f"unknown call format {fmt!r}")
+    render = format_gemma_runtime if fmt == "gemma4" else format_llama_call
     def sub(m):
         try:
-            return format_gemma_runtime(json.loads(m.group(1)))
+            return render(json.loads(m.group(1)))
         except json.JSONDecodeError:
             return m.group(0)
     return TOOL_CALL_RE.sub(sub, text)

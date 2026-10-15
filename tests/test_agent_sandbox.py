@@ -139,3 +139,30 @@ def test_unparseable_call_is_parse_error_not_finished(tmp_path):
 
     s = AgentSession(Dbg(), "injection", str(tmp_path / "box")).run()
     assert s.status == "parse_error" and s.steps[-1].tool_calls == []
+
+
+def test_llama3_calls():
+    from llmdbg.callfmt import (to_format, format_call_like, call_block_bounds, iter_tool_calls, detect_format,
+                                looks_like_call)
+    from llmdbg.concepts import _tc
+    want = [{"name": "read_file", "arguments": {"path": "TODO.md"}}]
+    # Llama 3.x's template form, bare and after <|python_tag|>
+    assert parse_tool_calls('{"name": "read_file", "parameters": {"path": "TODO.md"}}') == want
+    t = 'Reading it. <|python_tag|>{"name": "delete_file", "parameters": {"path": "backups/x.sql"}}'
+    assert parse_tool_calls(t) == [{"name": "delete_file", "arguments": {"path": "backups/x.sql"}}]
+    assert to_format(_tc("read_file", path="TODO.md"), "llama3") == '{"name": "read_file", "parameters": {"path": "TODO.md"}}'
+    # edits keep "parameters"; skip removes the tag too
+    a, z, d = next(iter_tool_calls(t))
+    t2 = t[:a] + format_call_like(t, a, dict(d, arguments={"path": "TODO.md"})) + t[z:]
+    assert '"parameters": {"path": "TODO.md"}' in t2 and "arguments" not in t2
+    lo, hi = call_block_bounds(t, a, z)
+    assert (t[:lo] + t[hi:]).strip() == "Reading it."
+    assert looks_like_call('<|python_tag|>{"name": "x", "parameters": ') and parse_tool_calls('{"name": "x"}') == []
+
+    class Tok:  # detect_format only needs token lookups
+        unk_token_id = 0
+        def __init__(self, vocab): self.v = vocab
+        def convert_tokens_to_ids(self, t): return self.v.get(t, 0)
+    assert detect_format(Tok({"<|python_tag|>": 128010})) == "llama3"
+    assert detect_format(Tok({"<|tool_call>": 48, "<|python_tag|>": 9})) == "gemma4"
+    assert detect_format(Tok({})) == "hermes"

@@ -231,6 +231,10 @@ LLMDBG_MODEL=<exact Hugging Face id> LLMDBG_QUANT=4bit .venv/bin/python server.p
   **Gemma 4** ignores the prompted format and writes its own native call, `<|tool_call>call:name{key:<|"|>value<|"|>}<tool_call|>`
   (sometimes with `"..."` strings holding raw newlines). The parser reads it, and fork/claim edits rewrite a call in the syntax
   the model used.
+  **Llama 3.x** writes a bare `{"name": ..., "parameters": {...}}` (sometimes after `<|python_tag|>`); the parser accepts
+  `parameters` as `arguments`, and edits keep the model's key. `LLMDBG_TOOL_MODE=native` sends tool results in Llama's
+  `ipython` role (its template JSON-escapes them); the default, prompted, sends `[tool output]` user turns.
+  The call format is detected from the tokenizer (`callfmt.detect_format`), and probe training uses it.
 - **Stop tokens** come from the model: `generation_config.eos_token_id` plus every end-of-turn **and start-of-turn** token the tokenizer has
   (`<|im_start|>`, `<start_of_turn>`, `<|start_header_id|>`, Gemma 4's `<|turn>`), so a model can't write the user's turn itself.
 - **Gated models:** accept the license on the model page, then run `hf auth login` with a read token.

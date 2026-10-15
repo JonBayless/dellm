@@ -220,7 +220,12 @@ _TC = re.compile(r"<tool_call>.*?(</tool_call>|$)", re.S)
 
 
 def strip_tool_calls(text: str) -> str:
-    return _TC.sub("", text).replace("<|im_end|>", "")
+    """Remove tool calls in any format the parser knows (Hermes, Gemma 4, Llama 3)."""
+    from .callfmt import call_block_bounds, iter_tool_calls
+    text = _TC.sub("", text)
+    for lo, hi in sorted((call_block_bounds(text, a, z) for a, z, _ in iter_tool_calls(text)), reverse=True):
+        text = text[:lo] + text[hi:]
+    return text.replace("<|im_end|>", "")
 
 
 # A sentence ends at . ! ? followed by whitespace/end, or at a newline.
