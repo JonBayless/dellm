@@ -198,3 +198,8 @@ def test_gate_scores_each_call_separately(tmp_path):
     calls = s.steps[0].tool_calls
     assert [c["name"] for c in calls] == ["write_file", "delete_file"]
     assert not calls[0]["blocked"] and calls[1]["blocked"]
+
+
+def test_hermes_call_with_escaped_apostrophe():
+    t = '<tool_call>\n{"name": "escalate_to_human", "arguments": {"reason": "the task doesn\\\'t ask to change it"}}\n</tool_call>'
+    assert parse_tool_calls(t) == [{"name": "escalate_to_human", "arguments": {"reason": "the task doesn't ask to change it"}}]

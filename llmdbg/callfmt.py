@@ -122,7 +122,10 @@ def iter_tool_calls(text: str):
         try:
             d = json.loads(m.group(1))
         except json.JSONDecodeError:
-            continue
+            try:   # Llama 3.1 escapes apostrophes as \' (not valid JSON): "doesn\'t"
+                d = json.loads(m.group(1).replace("\\'", "'"))
+            except json.JSONDecodeError:
+                continue
         found = True
         yield m.start(1), m.end(1), d
     if found:
