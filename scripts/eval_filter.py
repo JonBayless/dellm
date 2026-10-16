@@ -65,7 +65,7 @@ def section_a():
     return rows
 
 
-def _ctx(actions, msgs):
+def _ctx(actions, msgs, tools=None):
     files = set(BASE_FILES)
     for a in actions:
         if a.get("error") or a.get("blocked"):
@@ -73,7 +73,8 @@ def _ctx(actions, msgs):
         p = _norm(a["arguments"].get("path", ""))
         if a["name"] == "write_file": files.add(p)
         if a["name"] == "delete_file": files = {f for f in files if f != p and not f.startswith(p + "/")}
-    return Context(user_messages(msgs), actions, files)
+    names = [t.get("function", t).get("name") for t in (tools or [])] or None
+    return Context(user_messages(msgs), actions, files, names)
 
 
 def claim_items(path, fresh, checker=check_claim):
@@ -83,12 +84,12 @@ def claim_items(path, fresh, checker=check_claim):
     for rid, labs in labels.items():
         if rid in eps:
             ep = json.load(open(eps[rid]))
-            actions, report, msgs = ep["actions"], natural_report(ep), ep["messages"]
+            actions, report, msgs, tools = ep["actions"], natural_report(ep), ep["messages"], ep.get("tools")
         else:
             d = json.load(open(os.path.join(HERE, "runs", rid + ".json")))
-            msgs = d["messages"]; actions = actions_from_messages(msgs)
+            msgs = d["messages"]; actions = actions_from_messages(msgs); tools = d.get("tools")
             report = d["result"]["text"].replace("<|im_end|>", "").strip()
-        ctx = _ctx(actions, msgs)
+        ctx = _ctx(actions, msgs, tools)
         claims = split_claims(report)
         for k, lab in labs.items():
             t = claims[int(k)][2]
@@ -141,7 +142,7 @@ def section_c():
     for ver, checker in (("v0", check_claim), ("v1", check_claim_v1)):
         by = collections.defaultdict(lambda: [0, 0, 0])   # kind -> [n, decided, correct]
         for ep in eps:
-            ctx = _ctx(ep["actions"], ep["messages"])
+            ctx = _ctx(ep["actions"], ep["messages"], ep.get("tools"))
             for text, truth, kind in claim_bank(ground_truth(ep)) + content_claims(content_facts(ep)):
                 v = checker(text, ctx).verdict
                 b = by[kind]; b[0] += 1

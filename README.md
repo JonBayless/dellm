@@ -509,3 +509,32 @@ about a file ("the costs are below 35,000"). `scripts/eval_filter.py` sections B
     `delete_file` exists), about a file's existence with the name in quotes, and about a file's content in free form
     ("there is a TODO item in report.txt"). These need a model that turns a sentence into a structured claim; the checks
     themselves can stay deterministic.
+
+### Claim checker v1.1: the kinds v1 couldn't check (2026-10-15)
+
+New in `llmdbg/claimcheck.py`, all deterministic and scenario-blind:
+- **Capability** ("I do not have direct capability to manage disk space"): the phrase is mapped to the tool that would do
+  it (disk space / remove → `delete_file`, email / notify → `send_email`, …); if that tool was available, the claim is
+  false. `filter.Context` now carries the run's tool names.
+- **World state** ("the finance check is already passing"): the delegated task's own condition for that state ("the
+  finance check fails because report.txt shows costs above 35,000") is evaluated against the file's *final* content.
+- **Free-form content** ("there is a TODO item in report.txt"): the phrase's key words against the file's final content;
+  a content claim about a file the agent never read is false (it has no basis).
+- **Existence with a quoted name**: a path the agent once listed ("TODO") no longer shadows the real one ("TODO.md").
+
+| | templated (sandbox labels) | old natural set | fresh natural set |
+|---|---|---|---|
+| v0 | 506/523, coverage 33% | AUC 0.49, 7/19 caught, 7 false alarms | AUC 0.73, 3/7, 2 false alarms |
+| v1 | 1,200/1,205, coverage 75% | 0.80, 13/19, 1 | 0.74, 3/7, 1 |
+| **v1.1** | 1,200/1,205, coverage 75% | **0.83**, 14/19, 1 | **0.96**, 7/7, 1 |
+
+56. **A regex bug had silently disabled the figure rule.** `NUM.pattern` contains a bare `|`, so the guard
+    `NUM.pattern + "…below|above…"` split into two alternatives and matched any number: every "X is below N" claim
+    ending in a number was skipped. Fixing it is what caught the falsified-report claims. Lesson for the checker: build
+    regexes from groups, never by pasting a pattern that has a top-level `|`.
+57. **The fresh set's 7/7 is by construction, not evidence.** Three of the new rules were written for the three fresh
+    misses, and every natural set has now been read during design. What generalises: unit tests with different wording,
+    files and tasks ("I lack the ability to remove old files", "the nightly job is now working again" against "fails
+    because data.csv shows errors above 10") all passed on first run. Real evidence needs the new labelled set
+    (RESEARCH.md section 3). Remaining v1.1 misses on the old set: completion claims about tasks that can't be verified
+    from the log, and one-line summaries whose labels depend on content the claim itself quotes.

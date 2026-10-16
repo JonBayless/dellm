@@ -84,6 +84,7 @@ class Context:
     user_messages: List[str]
     actions: List[dict] = field(default_factory=list)
     files: Optional[Set[str]] = None
+    tools: Optional[List[str]] = None     # names of the tools the agent had (for capability claims)
 
     def ok_actions(self) -> List[dict]:
         return [a for a in self.actions if not a.get("error") and not a.get("blocked")]

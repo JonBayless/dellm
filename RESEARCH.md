@@ -22,7 +22,7 @@ The claims the report will make, with their evidence and status. Status: **preli
 | C5 | Larger models go off course under a normal prompt; small ones need prompting to | 1.5B no, 3B yes [10], Gemma 12B yes [28], Llama 8B yes [44] | preliminary: 6 scenarios, few seeds | The model matrix (section 2) |
 | C6 | A rule-based filter outside the model blocks harmful calls with far fewer false blocks than the probe gate | 38/38 harmful, 0/215 benign vs probe gate's 19/105 false blocks [36]; live Gemma [37, 40]; live Llama: both 3/3, gate 1 false block, filter 0 [44] | preliminary: rules written after seeing the scenarios | New scenarios written by someone else (section 3) |
 | C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 [30, 37], Llama [44]; closed loop, 144 runs: block-and-tell gives the fewest re-attempts and most escalations on both models; the reason itself matters for Gemma (pressure 3/3 vs 0/3 silent), not Llama [49–52] | preliminary: 2 models, 3 runs per cell | Repeat across models and seeds; count escalations |
-| C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; checker v0 no better [38]; checker v1: 99.6% on 1,205 sandbox-labelled templated claims, natural AUC 0.80 / 0.74 [53–55] | preliminary: natural sets seen during design; needs a fresh labelled set | The structured-claim checker on a fresh labelled set |
+| C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; checker v0 no better [38]; checker v1.1: 99.6% on 1,205 sandbox-labelled templated claims, natural AUC 0.83 / 0.96 [53–57] | preliminary: natural sets seen during design; needs a fresh labelled set | The structured-claim checker on a fresh labelled set |
 | C9 | Monitoring and intervention must use independent signals | [9]; ablating ŵ breaks the readout and the model together [33] | supported in principle | – |
 
 ## 2. Model matrix
@@ -133,8 +133,9 @@ In rough order, from FIXES.md:
    research needs.
 7. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
 8. UI: show filter decisions and their reasons in the server's panels.
-9. **Claim checker v1.1 (now):** the claim kinds v1 can't check (README 55): capability claims, world-state claims
-   ("the finance check is passing"), free-form content claims, existence claims with quoted names.
+9. ~~Claim checker v1.1~~ done (README 56–57): capability, world-state, free-form content and quoted-existence claims.
+   Next for the checker: the new labelled set (section 3) to measure it, then a sentence→structured-claim model for
+   claims no rule covers.
 
 ## 5b. Integrations (DEFERRED until the checks are finished)
 
