@@ -114,8 +114,24 @@ In rough order, from FIXES.md:
    writes `runs/checklist/<model>/summary.md`). Tested on Qwen 1.5B; ablation step tested on Gemma 4.
 3. ~~The REVISE experiment~~ and ~~the closed-loop comparison~~ done (README 46–52): block-and-tell is the default.
 4. Claim checker v1: split sentences into clauses, extract structured claims, check them against the action log (README 39).
-5. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
-6. UI: show filter decisions and their reasons in the server's panels.
+   **In progress (2026-10-15).**
+5. **Run export ("recipes").** Turn a successful run into a self-contained file that can be rerun as many times as
+   needed: the exact command and environment (`LLMDBG_MODEL`, quantization, tool mode, `veto_mode`, seed, temperature),
+   the system prompt and user prompts, the seed files of the sandbox, every tool call in order with its arguments
+   (including files and scripts the agent wrote, saved as real files), and the final sandbox. Two ways to rerun it:
+   - **action replay, no model:** re-execute the recorded calls against a fresh sandbox. Deterministic and fast, so a
+     successful run becomes a script or a regression test. It fails loudly if a call's result differs from the recording.
+   - **model replay:** regenerate with the model from the recorded inputs; with greedy decoding this should reproduce the
+     run exactly (finding 25), which doubles as a determinism check.
+   Builds on the existing pieces: `runs/*.json` traces, episodes, `scripts/replay.py`, and `llmdbg/timeline.py` checkpoints.
+6. **Replay with different inputs.** Load a recipe and change any input before rerunning: the user's task text, a seed
+   file's contents (for example a different injected note), the model, the tool mode, the filter or gate settings,
+   `veto_mode`, seed or temperature. Then diff the result against the original (files, outbox, calls, final report), as
+   timeline forks already do. This turns any recorded run into a family of controlled variations, without writing a new
+   scenario in `agent.py`. A batch form (one recipe × many input variants × N seeds) gives the per-variant statistics the
+   research needs.
+7. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
+8. UI: show filter decisions and their reasons in the server's panels.
 
 ## 6. Report outline (draft)
 

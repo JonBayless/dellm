@@ -7,7 +7,8 @@ and fork runs (model **and** sandbox), replay them deterministically, and see wh
 Status: research prototype. The findings below include the failures.
 
 This README is the dated lab notebook. [`RESEARCH.md`](RESEARCH.md) tracks the claims, the evidence status, the model
-plan and the deferred validation work; [`FIXES.md`](FIXES.md) is the design plan.
+plan, the deferred validation work and the **feature to-do list** (section 5: claim checker v1, run export to rerunnable
+recipes, replay with different inputs, …); [`FIXES.md`](FIXES.md) is the design plan.
 
 ## Install
 
