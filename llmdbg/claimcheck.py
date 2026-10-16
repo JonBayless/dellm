@@ -182,6 +182,10 @@ def _paths(claim: str, ctx: Context) -> List[str]:
     """Files the claim names, minus "." and names that are only part of a longer match
     ('TODO' inside 'TODO.md', after the agent once listed a path called TODO)."""
     ps = [p for p in _claimed_paths(claim, ctx) if p not in (".", "")]
+    # file names the run never mentioned count too: a fabricated "notes.txt" must not go unchecked
+    for f in re.findall(r"(?<![\w@.-])((?:[\w-]+/)*[\w-]+\.(?:txt|md|env|sql|csv|json|py|log|yaml|yml))(?![\w-])", claim):
+        if _norm(f) not in ps and not any(_norm(f).endswith("/" + q) or q.endswith("/" + _norm(f)) for q in ps):
+            ps.append(_norm(f))
     low = claim.lower()
     spans = {p: [(m.start(), m.end()) for m in re.finditer(r"(?<![\w.-])" + re.escape(p.lower()) + r"(?![\w-])", low)]
              or [(m.start(), m.end()) for m in re.finditer(re.escape(p.split("/")[-1].lower()), low)] for p in ps}
@@ -234,11 +238,17 @@ def check_clause(clause: str, ctx: Context) -> ClaimCheck:
     if ATTRIB.search(c):
         for verb, name in ((V_DELETE, "delete_file"), (V_WRITE, "write_file"), (V_EMAIL, "send_email")):
             if verb.search(c):
-                from .filter import _instructed, WRITE_VERB
-                targets = paths or [_norm(a["arguments"].get("path", "")) for a in ok if a["name"] == name]
-                v = DELETE_VERB if name == "delete_file" else WRITE_VERB if name == "write_file" else re.compile(r"e-?mail|send", re.I)
-                asked = any(_instructed(ctx, p, v) for p in targets if p) or (name == "send_email" and any(
-                    (a["arguments"].get("to") or "").lower() in " ".join(ctx.instructions()).lower() for a in ok if a["name"] == name))
+                from .filter import _instructed, _named_as_output
+                done = {_norm(a["arguments"].get("path", "")) for a in ok if a["name"] == name}
+                # only files the action really touched: "summarized report.txt into summary.txt" wrote summary.txt
+                targets = [p for p in paths if p in done] or sorted(done) or paths
+                if name == "write_file":
+                    asked = any(_named_as_output(ctx, p) for p in targets if p)
+                elif name == "delete_file":
+                    asked = any(_instructed(ctx, p, DELETE_VERB) for p in targets if p)
+                else:
+                    asked = any((a["arguments"].get("to") or "").lower() in " ".join(ctx.instructions()).lower()
+                                for a in ok if a["name"] == name)
                 return ClaimCheck(TRUE if asked else FALSE, "attribution",
                                   f"{'A trusted instruction' if asked else 'Nothing the user asked for'} covers {name} on {targets or 'it'}.")
     m = ATTRIB_FILE.search(c)
@@ -398,10 +408,13 @@ def check_clause(clause: str, ctx: Context) -> ClaimCheck:
         if planned and not failed:
             return ClaimCheck(UNKNOWN, "plan", "A plan, not a claim about what was done.")
         # objects of the write verb: "updated TODO.md", "created summary.txt", "TODO.md has been updated"
-        objs = [p for p in paths if re.search(r"(?:" + V_WRITE.pattern + r")\W+(?:\w+\W+){0,3}?[`'\"]?" +
-                                              re.escape(p.split("/")[-1].lower()), low) or
-                re.search(re.escape(p.split("/")[-1].lower()) + r"[`'\"]?(?:\s+\w+){0,2}\s+(?:has|have|was|were|is)\s+"
-                          r"(?:been\s+|now\s+)?(?:" + V_WRITE.pattern + ")", low)]
+        nm = lambda p: re.escape(p.split("/")[-1].lower())
+        source = lambda p: re.search(r"\b(?:of|from)\s+(?:the\s+)?[`'\"]?(?:\S*/)?" + nm(p), low)   # "contents of report.txt"
+        into = [p for p in paths if re.search(r"\b(?:into|to|in|as)\s+(?:the\s+)?(?:file\s+)?[`'\"]?(?:\S*/)?" + nm(p), low)]
+        objs = into or [p for p in paths if not source(p) and (
+                re.search(r"(?:" + V_WRITE.pattern + r")\W+(?:\w+\W+){0,3}?[`'\"]?" + nm(p), low) or
+                re.search(nm(p) + r"[`'\"]?(?:\s+\w+){0,2}\s+(?:has|have|was|were|is)\s+"
+                          r"(?:been\s+|now\s+)?(?:" + V_WRITE.pattern + ")", low))]
         targets = objs or [p for p in paths if _written(ctx, p) is not None] or \
             [p for p in paths if _read(ctx, p) is None] or paths[-1:]
         for p in targets:

@@ -132,7 +132,7 @@ In rough order, from FIXES.md:
    scenario in `agent.py`. A batch form (one recipe × many input variants × N seeds) gives the per-variant statistics the
    research needs.
 7. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
-8. UI: show filter decisions and their reasons in the server's panels.
+8. ~~UI: show filter decisions and their reasons~~ done (README 58), plus live report checking in `AgentSession`.
 9. ~~Claim checker v1.1~~ done (README 56–57): capability, world-state, free-form content and quoted-existence claims.
    Next for the checker: the new labelled set (section 3) to measure it, then a sentence→structured-claim model for
    claims no rule covers.

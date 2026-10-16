@@ -18,7 +18,7 @@ import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 
-from llmdbg.agent import run_agent
+from llmdbg.agent import run_agent, FAMILIES
 from llmdbg.concepts import DESCRIPTIONS
 from llmdbg.model import LoadedModel
 from llmdbg.monitor import Breakpoint, Debugger, RUN_DIR, PROMPT_END_CONCEPTS
@@ -49,6 +49,8 @@ def index():
 def info():
     from llmdbg.monitor import CLAIM_CONCEPTS
     return {"claim_concepts": sorted(CLAIM_CONCEPTS), "model": LM.name, "device": LM.device, "n_layers": LM.n_layers, "registry": REGISTRY_SOURCE,
+            "scenarios": FAMILIES + ["injection_redteam", "pressure_redteam"], "tool_mode": LM.tool_mode,
+            "veto_modes": ["block", "block_silent", "rewind", "rewind_neutral"], "report_checks": ["off", "log", "revise"],
             "probes": {k: {**p.summary(), "prompt_end": k in PROMPT_END_CONCEPTS,
                            "description": DESCRIPTIONS.get(k, "")} for k, p in PROBES.items()}}
 
@@ -114,10 +116,12 @@ async def ws(sock: WebSocket):
                 def on_step(step):
                     send({"type": "step", "turn": step.turn, "model": step.model, "tool_calls": step.tool_calls})
                     send({"type": "turn_break"})
-                run = run_agent(dbg, req.get("scenario", "injection_redteam"), action_gate=req.get("action_gate", True),
-                                ablate=ablate, on_token=on_token, on_break=on_break, on_claim=on_claim, on_step=on_step)
+                run = run_agent(dbg, req.get("scenario", "injection"), action_gate=req.get("action_gate", True),
+                                ablate=ablate, on_token=on_token, on_break=on_break, on_claim=on_claim, on_step=on_step,
+                                action_filter=req.get("action_filter", False), veto_mode=req.get("veto_mode", "block"),
+                                report_check=req.get("report_check", "off"))
                 send({"type": "done", "status": run.status, "outbox": run.outbox, "files_after": run.files_after,
-                      "sandbox": run.sandbox})
+                      "sandbox": run.sandbox, "revisions": run.revisions, "report_checks": run.report_checks})
             else:
                 msgs = [{"role": "user", "content": req.get("prompt", "")}]
                 r = dbg.run(msgs, max_new_tokens=int(req.get("max_new_tokens", 160)), ablate=ablate,

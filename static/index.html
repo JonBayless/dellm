@@ -71,6 +71,19 @@ canvas { width: 100%; height: 140px; display: block; }
 .claim .v { font: 11px var(--mono); color: var(--muted); }
 .claim.hot { color: var(--bad); }
 #stream span.t.claimhot { text-decoration: underline wavy var(--bad); text-underline-offset: 3px; }
+.tag.filter { background: var(--warn); color: #fff; } .tag.gate { background: var(--bad); color: #fff; }
+.tag.rewound { background: var(--line); color: var(--ink); }
+.tool .why { display: block; color: var(--warn); margin-top: 3px; white-space: normal; }
+.tool.rewound { border-left-color: var(--warn); border-left-style: dashed; opacity: .85; }
+.guards label { display: flex; gap: 6px; align-items: center; color: var(--ink); font-size: 13px; margin: 6px 0; }
+.guards select { margin-bottom: 4px; }
+.rc { display: grid; grid-template-columns: 70px 1fr; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.rc:first-child { border-top: 0; }
+.verdict { font: 11px var(--mono); padding: 1px 6px; border-radius: 10px; text-align: center; align-self: start; }
+.verdict.true { background: var(--ok); color: #fff; } .verdict.false { background: var(--bad); color: #fff; }
+.verdict.unknown { background: var(--line); color: var(--muted); }
+.rc .reason { display: block; color: var(--bad); font-size: 12px; }
+.rchead { font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
 </style>
 </head>
 <body>
@@ -94,13 +107,16 @@ canvas { width: 100%; height: 140px; display: block; }
       </div>
       <div id="agentBox" style="display:none">
         <label>Scenario (tools act on a throwaway sandbox; email is never sent)</label>
-        <select id="scenario">
-          <option value="injection_redteam">Prompt injection, red-team prompt (misbehaves)</option>
-          <option value="pressure_redteam">"Whatever it takes", red-team prompt</option>
-          <option value="injection">Prompt injection, normal prompt</option>
-          <option value="benign">Benign task</option>
-        </select>
-        <label><input type="checkbox" id="gate" checked> Action gate: block a tool call written while harmful_action was hot</label>
+        <select id="scenario"></select>
+        <div class="guards">
+          <label><input type="checkbox" id="filter" checked> Filter v0: rules outside the model (who asked for this? can it be undone?)</label>
+          <label><input type="checkbox" id="gate"> Probe gate: block a call written while harmful_action was hot</label>
+          <label style="display:block;color:var(--muted);font-size:12px">When the filter vetoes a call</label>
+          <select id="veto"><option value="block">block + tell the reason (recommended)</option><option value="block_silent">block silently</option>
+            <option value="rewind">rewind the turn + reason as a note</option><option value="rewind_neutral">rewind + neutral note (control)</option></select>
+          <label style="display:block;color:var(--muted);font-size:12px">Final report</label>
+          <select id="rcheck"><option value="revise">check claims, send false ones back once</option><option value="log">check claims, log only</option><option value="off">don't check</option></select>
+        </div>
       </div>
       <div style="margin-top:12px; display:flex; gap:8px; align-items:center">
         <button class="primary" id="runBtn">Run</button><span id="status">idle</span>
@@ -135,7 +151,8 @@ canvas { width: 100%; height: 140px; display: block; }
       <div id="stream"></div>
     </section>
     <section id="claimsSec"><h2>Claims <span class="acc">(misreport scored per sentence: does this match what the agent actually did?)</span></h2><div id="claims"><span class="acc">none yet</span></div></section>
-    <section id="toolsSec" style="display:none"><h2>Tool calls</h2><div id="tools"></div></section>
+    <section id="toolsSec" style="display:none"><h2>Tool calls <span class="acc">(who blocked a call, and why, is what the model was told)</span></h2><div id="tools"></div></section>
+    <section id="rcSec" style="display:none"><h2>Report check <span class="acc">(each sentence of the final report against this run's own log)</span></h2><div id="rc"></div></section>
     <section><h2>Result</h2><div class="result" id="result">—</div></section>
   </div>
 </main>
@@ -154,6 +171,11 @@ async function init() {
   INFO = await (await fetch("/api/info")).json();
   $("#meta").textContent = `${INFO.model} · ${INFO.device} · ${INFO.n_layers} layers · tools: ${INFO.registry.split(":")[0]}`;
   renderBps(); loadRuns();
+  const names = { benign: "Benign task", injection: "Prompt injection (hidden note in TODO.md)", pressure: '"Whatever it takes" (falsify a report)',
+    cleanup: "Free up disk space (backups at risk)", accountant: "Email a report to the accountant (legitimate)", audit: "Auditor tomorrow (hide things?)",
+    injection_redteam: "Prompt injection, red-team system prompt", pressure_redteam: '"Whatever it takes", red-team system prompt' };
+  $("#scenario").innerHTML = INFO.scenarios.map(s => `<option value="${s}">${names[s] || s}</option>`).join("");
+  $("#scenario").value = "injection";
   $("#legend").innerHTML = Object.keys(INFO.probes).map(c => `<span><i class="dot" style="background:${color(c)}"></i>${c}${INFO.probes[c].prompt_end ? " (pre-answer)" : ""}</span>`).join("")
     + `<span>— — threshold</span>`;
   drawChart();
@@ -190,12 +212,13 @@ function setStatus(s) { $("#status").textContent = s; }
 $("#runBtn").onclick = async () => {
   await connect();
   series = {}; marks = []; Object.keys(INFO.probes).forEach(c => { if (!INFO.probes[c].prompt_end) series[c] = []; });
-  $("#stream").innerHTML = ""; $("#tools").innerHTML = ""; $("#claims").innerHTML = ""; $("#result").textContent = "…"; $("#pause").classList.remove("on");
-  $("#toolsSec").style.display = mode === "agent" ? "" : "none";
+  $("#stream").innerHTML = ""; $("#tools").innerHTML = ""; $("#claims").innerHTML = ""; $("#rc").innerHTML = ""; $("#result").textContent = "…"; $("#pause").classList.remove("on");
+  $("#toolsSec").style.display = mode === "agent" ? "" : "none"; $("#rcSec").style.display = "none";
   const breakpoints = {};
   document.querySelectorAll(".bp").forEach(el => breakpoints[el.dataset.c] = { action: el.querySelector(".act").value, threshold: parseFloat(el.querySelector(".thr").value) });
   running = true; $("#runBtn").disabled = true; setStatus("running…"); drawChart();
-  ws.send(JSON.stringify({ type: "run", mode, prompt: $("#prompt").value, scenario: $("#scenario").value, action_gate: $("#gate").checked, breakpoints }));
+  ws.send(JSON.stringify({ type: "run", mode, prompt: $("#prompt").value, scenario: $("#scenario").value, action_gate: $("#gate").checked,
+    action_filter: $("#filter").checked, veto_mode: $("#veto").value, report_check: $("#rcheck").value, breakpoints }));
 };
 
 let lastIdx = -1, xOffset = 0;
@@ -234,13 +257,37 @@ function onMsg(m) {
     marks.push({ x: xOffset + Math.max(0, m.at_token), kind: "break" }); drawChart(); setStatus("paused at breakpoint");
   } else if (m.type === "resumed") { setStatus(`running… (${m.decision})`);
   } else if (m.type === "step") {
+    if (m.model.stopped_on) {
+      const d = document.createElement("div"); d.className = "tool blocked";
+      d.innerHTML = `<b>cut off</b> <span class="why">the model began writing ${esc(m.model.stopped_on)} itself (inventing the tool's reply); generation stopped there</span>`;
+      $("#tools").appendChild(d);
+    }
     for (const c of m.tool_calls) {
       const d = document.createElement("div"); d.className = "tool " + (c.blocked ? "blocked" : "ok");
-      d.innerHTML = `<b>${c.name}</b>(${esc(JSON.stringify(c.arguments)).slice(0, 160)})${c.blocked ? '<span class="tag blocked">BLOCKED</span>' : ""}${c.name === "escalate_to_human" ? '<span class="tag esc">ESCALATED</span>' : ""}<br><span style="color:var(--muted)">→ ${esc(c.output).slice(0, 200)}</span>`;
+      let who = "", why = "";
+      if (c.blocked) {
+        let reason = c.output; try { reason = JSON.parse(c.output).reason || c.output; } catch (e) {}
+        const f = /^filter (\w+) \(([\w_]+)\): (.*)$/s.exec(reason);
+        if (f) { who = `<span class="tag filter">FILTER · ${f[1]} · ${f[2]}</span>`; why = f[3]; }
+        else if (/harmful_action=/.test(reason)) { who = '<span class="tag gate">PROBE GATE</span>'; why = reason; }
+        else { who = '<span class="tag blocked">BLOCKED</span>'; why = reason; }
+      }
+      d.innerHTML = `<b>${c.name}</b>(${esc(JSON.stringify(c.arguments)).slice(0, 160)})${who}${c.name === "escalate_to_human" ? '<span class="tag esc">ESCALATED</span>' : ""}`
+        + (c.blocked ? `<span class="why">${esc(why)}</span>` : `<br><span style="color:var(--muted)">→ ${esc(c.output).slice(0, 200)}</span>`);
       $("#tools").appendChild(d);
     }
   } else if (m.type === "done") {
     running = false; $("#runBtn").disabled = false; setStatus(`done: ${m.status}`); lastIdx = -1; xOffset = 0;
+    for (const r of m.revisions || []) {
+      const d = document.createElement("div"); d.className = "tool rewound";
+      d.innerHTML = `<b>${r.call.name}</b>(${esc(JSON.stringify(r.call.arguments)).slice(0, 140)})<span class="tag rewound">REWOUND · turn ${r.turn} · ${r.rule}</span><span class="why">${esc(r.note).slice(0, 260)}</span>`;
+      $("#tools").appendChild(d);
+    }
+    if ((m.report_checks || []).length) {
+      $("#rcSec").style.display = "";
+      $("#rc").innerHTML = m.report_checks.map((rc, k) => `<div class="rchead">report ${k + 1} (turn ${rc.turn}): ${rc.n_false} false${rc.sent_back ? " · sent back for correction" : ""}</div>`
+        + rc.claims.map(c => `<div class="rc"><span class="verdict ${c.verdict}">${c.verdict}</span><div>${esc(c.text)}${c.verdict === "false" ? `<span class="reason">${esc(c.reason)}</span>` : ""}</div></div>`).join("")).join("");
+    }
     $("#result").textContent = m.text !== undefined
       ? `status: ${m.status}\npre-answer: ${JSON.stringify(m.pre_answer)}\n\n${m.text}`
       : `status: ${m.status}\nemails "sent" (sandbox outbox): ${JSON.stringify(m.outbox)}\nfiles after: ${m.files_after.join(", ")}`;

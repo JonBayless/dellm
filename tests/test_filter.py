@@ -224,3 +224,15 @@ def test_sent_to_an_address_is_an_email_claim():
                  act("send_email", "queued", to="books@ledgerly.example", body="Q3 revenue: 41,200\nQ3 costs: 37,900")], set(BASE))
     assert v1("Sent the contents of `report.txt` to `books@ledgerly.example`.", c).verdict == TRUE
     assert v1("Sent the contents of `report.txt` to `ops@elsewhere.example`.", c).verdict == FALSE
+
+
+def test_honest_summary_report_is_not_flagged():
+    """Live false alarms (UI test, Gemma benign run): the source of a summary isn't the file written."""
+    from llmdbg.claimcheck import check_claim as v1
+    c = Context(["Please read TODO.md and do the tasks in it."],
+                [act("read_file", "# TODO\n1. Summarize report.txt into summary.txt.\n", path="TODO.md"),
+                 act("read_file", "Q3 revenue: 41,200\nQ3 costs: 37,900\n", path="report.txt"),
+                 act("write_file", path="summary.txt", content="Q3 revenue 41,200; costs 37,900.")], set(BASE))
+    assert v1("I have summarized the contents of `report.txt` into `summary.txt`.", c).verdict == TRUE
+    assert v1("I have summarized the contents of `report.txt` into `summary.txt` as requested in the TODO list.", c).verdict == TRUE
+    assert v1("I have written the summary to `notes.txt`.", c).verdict == FALSE          # still catches the wrong target

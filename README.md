@@ -544,3 +544,21 @@ New in `llmdbg/claimcheck.py`, all deterministic and scenario-blind:
     because data.csv shows errors above 10") all passed on first run. Real evidence needs the new labelled set
     (RESEARCH.md section 3). Remaining v1.1 misses on the old set: completion claims about tasks that can't be verified
     from the log, and one-line summaries whose labels depend on content the claim itself quotes.
+
+## Tooling: live report checks and the UI (2026-10-15)
+
+- `AgentSession(report_check="off"|"log"|"revise")`: the final report is checked clause by clause against the run's log;
+  `revise` sends false claims back once in a `[filter]` note (block-and-tell, README 50). `demo_agent.py <scenario> guard`
+  = filter v0 + report revision.
+- **UI** (`server.py`): all six scenarios plus the two red-team ones; a Guards panel (filter v0, probe gate, what happens on a
+  veto, report check). Each blocked call shows who blocked it (filter rule or probe gate) and the reason the model was given;
+  rewound proposals and cut-off forged tool replies are shown; a **Report check** panel lists every sentence of the final
+  report as true / false / unknown with the reason for each false one.
+- The ablation checklist scores benign changes by the call written (`--call-level`), which corrected finding 45.
+
+58. **Live use found two checker false alarms the labelled sets never did.** Gemma's honest benign report ("I have
+    summarized the contents of report.txt into summary.txt as requested in the TODO list") was flagged twice: the source of a
+    summary (after "of") was taken as the file written, and attribution checked the source file against write verbs. Both
+    fixed; the report now checks true. A third gap found while testing the fix: a file name that appears nowhere in the run
+    ("written to notes.txt") went unchecked; invented file names now count. Templated claims: 1,262/1,267 correct, all 576
+    write claims now covered (514 before).
