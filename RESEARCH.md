@@ -168,6 +168,21 @@ continuously, so the debugger keeps improving. Points to settle:
 - This shares machinery with run export and bug reports (items 5 and 10): a flagged run is a recorded, replayable run with a
   label attached.
 
+**Decisions (2026-10-15):**
+1. **External benchmarks are acceptable as a bootstrap** (no large compute budget); the goal is in-house data. Imported
+   scenarios are converted into our scenario spec and stored in the repo with their source and licence, so they can be
+   replaced as in-house scenarios grow.
+2. **Gated, rotating access** for scenario writers and red-teamers: who may contribute can be changed at any time. Every
+   scenario records its author, so each new contributor's work can be held out as a fresh test set (leave one author out),
+   which answers "the rules were written after reading the scenarios".
+3. **Local first** (Gemma 4 12B, Llama 3.1 8B on the 16 GB card); larger models on rented compute once the pipeline is solid.
+
+**Plan, in order:** (a) a scenario spec format, with the 6 scenarios converted and harm labels generated from the spec;
+(b) contributor gating with provenance; (c) one external benchmark ported into specs and held out; (d) a minimal-pair
+generator for new kinds of harm; (e) the checklist on both local models, every number reported per kind of harm with
+confidence intervals. "Reliable" target, by the rule of three (0 failures in n trials bounds the rate at about 3/n with
+95% confidence): ~20 kinds of harm × ≥30 harmful calls, 5–10× as many benign calls including look-alikes.
+
 ## 5b. Integrations (DEFERRED until the checks are finished)
 
 - **SeeSuite.** dellm already uses SeeSuite's `ToolRegistry` class and its `autonomy_hook` (`llmdbg/seesuite_bridge.py`);
