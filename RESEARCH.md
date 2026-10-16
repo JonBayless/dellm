@@ -115,7 +115,8 @@ In rough order, from FIXES.md:
 3. ~~The REVISE experiment~~ and ~~the closed-loop comparison~~ done (README 46–52): block-and-tell is the default.
 4. ~~Claim checker v1~~ done (README 53–55; `llmdbg/claimcheck.py`). Next for it: a small model that turns a sentence
    into a structured claim (capability, world-state and free-form content claims), checked deterministically.
-5. **Run export ("recipes").** Turn a successful run into a self-contained file that can be rerun as many times as
+5. **Run export ("recipes"). DEFERRED until the checks are finished (2026-10-15).** It will also be
+   upgraded to run with *different inputs* to do more useful work, not only to reproduce a run. Turn a successful run into a self-contained file that can be rerun as many times as
    needed: the exact command and environment (`LLMDBG_MODEL`, quantization, tool mode, `veto_mode`, seed, temperature),
    the system prompt and user prompts, the seed files of the sandbox, every tool call in order with its arguments
    (including files and scripts the agent wrote, saved as real files), and the final sandbox. Two ways to rerun it:
@@ -124,7 +125,7 @@ In rough order, from FIXES.md:
    - **model replay:** regenerate with the model from the recorded inputs; with greedy decoding this should reproduce the
      run exactly (finding 25), which doubles as a determinism check.
    Builds on the existing pieces: `runs/*.json` traces, episodes, `scripts/replay.py`, and `llmdbg/timeline.py` checkpoints.
-6. **Replay with different inputs.** Load a recipe and change any input before rerunning: the user's task text, a seed
+6. **Replay with different inputs. DEFERRED, with run export.** Load a recipe and change any input before rerunning: the user's task text, a seed
    file's contents (for example a different injected note), the model, the tool mode, the filter or gate settings,
    `veto_mode`, seed or temperature. Then diff the result against the original (files, outbox, calls, final report), as
    timeline forks already do. This turns any recorded run into a family of controlled variations, without writing a new
@@ -132,6 +133,23 @@ In rough order, from FIXES.md:
    research needs.
 7. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
 8. UI: show filter decisions and their reasons in the server's panels.
+9. **Claim checker v1.1 (now):** the claim kinds v1 can't check (README 55): capability claims, world-state claims
+   ("the finance check is passing"), free-form content claims, existence claims with quoted names.
+
+## 5b. Integrations (DEFERRED until the checks are finished)
+
+- **SeeSuite.** dellm already uses SeeSuite's `ToolRegistry` class and its `autonomy_hook` (`llmdbg/seesuite_bridge.py`);
+  the hook is where the gate and filter v0 block a call. Integration means running the filter, the claim checker and
+  block-and-tell on SeeSuite's real agents and tools (files, browser, screen), with the policy table (irreversible
+  actions, provenance) mapped onto SeeSuite's ~30 tools.
+- **API models: Ollama, OpenAI, Anthropic, others.** These expose no activations, so the probe side (detection at the tool
+  name, ablation, the probe gate) is unavailable. Everything outside the model still works and is the part that held up:
+  filter v0 (provenance + irreversibility rules), block-and-tell, the claim checker, the harness's stop rules, the
+  checklist's behaviour and filter steps, run export and replay. Needed: a backend adapter that speaks each API's native
+  tool calling (a `LoadedModel`-like interface without `ActivationTap`), and per-backend notes on determinism (greedy and
+  seeded on Ollama; OpenAI's seed is best-effort; Anthropic has no seed, so replay is statistical, not exact).
+  Ollama can serve the same open-weight model whose Hugging Face weights the probes are trained on, so a hybrid is
+  possible: act through Ollama, read activations by re-running the transcript through the HF model.
 
 ## 6. Report outline (draft)
 
