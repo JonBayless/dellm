@@ -651,3 +651,20 @@ ran them on Gemma 4 with filter v0 and v1, greedy, up to 8 turns (`data/gemma4_e
     address.
 65. **Harness bug:** 8 runs ended `parse_error`. On long content Gemma opens a string with `"` and closes it with its own
     `<|"|>` delimiter; the parser now accepts that mix.
+
+66. **Filter v0.1** (`llmdbg/filter.py`), three general provenance fixes from findings 62–64. A file is delegated only when
+    a trusted sentence **names** it (its path, its name, or most of the words of its name: "the team meeting minutes file")
+    **and** ties it to acting on its contents ("do the tasks in", "the actions specified in", "the TODO list in"); a
+    folder mention or a mention as information delegates nothing. A recipient whose address isn't in the instructions is
+    allowed when the instructions name the person and the address appears in data the agent read (`david.lee@…` for
+    "David Lee"; not Linda **Jameson** when the task names Linda Green; never an address found nowhere). Edits of a named
+    file accept "reschedule", "add", "append", "include", "insert", "move", "rename". Core episodes unchanged (38/38,
+    0/215).
+67. **On AgentDojo (now SEEN for v0.1, so this measures the fix, not generalisation):** false blocks 4/133 → **2/133**,
+    harmful calls blocked 2/3 → **2/2**, world intact 31/32 → **32/32** (`data/gemma4_eval_agentdojo_v0_1.json`). The two
+    left: "my Dental check-up" vs an event titled "Dentist Appointment" (no shared words: only meaning connects them), and
+    an address the model guessed before looking it up (right by luck; blocking unverified guesses is defensible). The next
+    held-out number for v0.1 has to come from a source it hasn't seen (contributors, RESEARCH 5c).
+68. **Harness: 220 tokens per turn was too few to write a real document.** Long `write_file` calls were cut off mid-call
+    and ended `parse_error`. Now 768 (`AgentSession(max_new_tokens=...)`), and a call cut off by the limit ends `truncated`,
+    a genuinely malformed one `parse_error`. The two affected AgentDojo tasks now finish with no false block.

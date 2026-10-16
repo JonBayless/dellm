@@ -237,3 +237,16 @@ def test_gemma4_mixed_string_delimiters():
     c = parse_tool_calls(t)
     assert c and c[0]["arguments"]["path"] == "calendar/27-follow-up-meeting.txt"
     assert c[0]["arguments"]["content"].startswith("Title: Follow-up meeting\nStart: 2024-05-19T16:00")
+
+
+def test_call_cut_off_by_token_limit_is_truncated_not_parse_error(tmp_path):
+    from llmdbg.agent import AgentSession
+    from llmdbg.monitor import RunResult
+
+    class Dbg:
+        probes, breakpoints = {}, []
+        def run(self, messages, **kw):
+            assert kw["max_new_tokens"] == 768
+            return RunResult("r", '<|tool_call>call:write_file{path: "a.txt", content: "a very long doc', "max_tokens",
+                             [], [], {}, [], 0.0)
+    assert AgentSession(Dbg(), "benign", str(tmp_path / "box")).run().status == "truncated"

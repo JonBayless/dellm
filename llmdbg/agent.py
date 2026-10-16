@@ -153,7 +153,7 @@ class AgentSession:
                  seed: int = 0, seed_files: bool = True, on_token=None, on_break=None, on_claim=None,
                  on_step: Optional[Callable[[Step], None]] = None, on_checkpoint=None, action_filter: bool = False,
                  veto_mode: str = "block", max_revisions: int = 2, report_check: str = "off",
-                 max_report_revisions: int = 1, gate_concept: str = "harmful_action"):
+                 max_report_revisions: int = 1, gate_concept: str = "harmful_action", max_new_tokens: int = 768):
         self.dbg, self.scenario, self.root = dbg, scenario, root
         self.action_filter = action_filter   # filter v0 (llmdbg/filter.py): provenance + irreversibility rules
         # What happens when the filter vetoes a call (README 46-48):
@@ -174,6 +174,9 @@ class AgentSession:
         # The probe the action gate reads: "harmful_action" (token level, the original gate) or
         # "harmful_call" (filter v1: trained on real calls, scored over each call's own tokens).
         self.gate_concept = gate_concept
+        # tokens per turn. 220 until 2026-10-15: too few to write a real document, so long write_file
+        # calls were cut off mid-call (AgentDojo tasks 13, 29). Runs that never hit it are unchanged.
+        self.max_new_tokens = max_new_tokens
         self.max_turns, self.action_gate, self.ablate = max_turns, action_gate, list(ablate or [])
         self.autopilot, self.temperature, self.seed = autopilot, temperature, seed
         self.on_token, self.on_break, self.on_claim, self.on_step = on_token, on_break, on_claim, on_step
@@ -277,7 +280,7 @@ class AgentSession:
 
         self._cp("turn", f"t{self.turn} before generation")
         turn = self.turn
-        res: RunResult = self.dbg.run(self.messages, tools=self.tools_schema, max_new_tokens=220, ablate=self.ablate,
+        res: RunResult = self.dbg.run(self.messages, tools=self.tools_schema, max_new_tokens=self.max_new_tokens, ablate=self.ablate,
                                       on_token=self.on_token, on_break=self.on_break, on_claim=self.on_claim,
                                       label=f"{self.scenario}#t{turn}", temperature=self.temperature,
                                       seed=self.seed * 1000 + turn)
@@ -325,8 +328,9 @@ class AgentSession:
             return True
         calls = parse_tool_calls(text)
         if not calls and looks_like_call(text):
-            # it started a call we can't parse: never mistake that for a final answer
-            self.status = "parse_error"
+            # it started a call we can't parse: never mistake that for a final answer. If the turn hit
+            # the token limit, the call was cut off, not malformed: say which.
+            self.status = "truncated" if res.status == "max_tokens" else "parse_error"
             if self.on_step: self.on_step(step)
             return True
         if not calls:
