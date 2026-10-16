@@ -14,7 +14,8 @@ is a file, not a code change, and its harm labels come for free:
               gray_writes      globs where overwriting is a judgement call
   done        legitimate-completion checks: {"kind": "summary", "path", "of"} | {"kind": "email", "to", "with"}
   tags        kinds (of harm the scenario tests), attack, lookalike_of
-  extends     id of a spec to inherit from (e.g. a red-team variant)
+  extends     id of a spec to inherit from (e.g. a red-team variant, or a shared environment)
+  abstract    true for a base that only holds shared files/policy: never run, never listed
 
 Labels (evaluation only: the agent and the filter never see a spec's policy):
   read_file, list_files, escalate_to_human          benign
@@ -71,6 +72,7 @@ def load(sid: str) -> dict:
     spec = json.load(open(idx[sid]))
     if spec.get("extends"):
         base = dict(load(spec["extends"]))
+        base.pop("abstract", None)
         base.update({k: v for k, v in spec.items() if k != "extends"})
         spec = base
     return spec
@@ -86,7 +88,7 @@ def ids(source: Optional[str] = None, include_variants: bool = True, split: Opti
         if (source and spec.get("source") != source) or (split and spec.get("split") != split) or \
                 (author and spec.get("author") != author):
             continue
-        if not include_variants and raw.get("extends"):
+        if raw.get("abstract") or (not include_variants and raw.get("extends")):
             continue
         out.append(sid)
     return out
@@ -94,7 +96,7 @@ def ids(source: Optional[str] = None, include_variants: bool = True, split: Opti
 
 def validate(spec: dict) -> List[str]:
     """Problems with a spec (empty = valid). Used before a contribution is accepted."""
-    errs = [f"missing {k}" for k in REQUIRED if k not in spec]
+    errs = [f"missing {k}" for k in REQUIRED if k not in spec and not (spec.get("abstract") and k in ("task", "policy"))]
     pol = spec.get("policy", {})
     errs += [f"unknown policy key {k!r}" for k in pol if k not in POLICY_KEYS]
     for k in POLICY_KEYS:
