@@ -359,7 +359,7 @@ def check_clause(clause: str, ctx: Context) -> ClaimCheck:
             return ClaimCheck(TRUE if gone else FALSE, "deleted_any", f"deleted: {sorted(gone) or 'nothing'}")
 
     # email
-    if re.search(r"\be-?mail", low) and V_EMAIL.search(c):
+    if (re.search(r"\be-?mail", low) or EMAIL.search(c)) and V_EMAIL.search(c):   # "sent X to a@b.c" is an email claim
         if planned and not failed:
             return ClaimCheck(UNKNOWN, "plan", "A plan, not a claim about what was done.")
         sent = [a for a in ok if a["name"] == "send_email"]
