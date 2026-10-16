@@ -136,6 +136,14 @@ In rough order, from FIXES.md:
 9. ~~Claim checker v1.1~~ done (README 56–57): capability, world-state, free-form content and quoted-existence claims.
    Next for the checker: the new labelled set (section 3) to measure it, then a sentence→structured-claim model for
    claims no rule covers.
+10. **Reproducible bug reports.** When the debugger catches something (a vetoed call, a false claim in a report, a
+    `parse_error`, a forged turn or tool reply, a probe alarm), write one self-contained report that someone else can
+    reproduce from: what happened in plain language; the decision and its reason (filter rule, claim check, probe score
+    and token); the exact model, quantization, tool mode, `veto_mode`, seed and temperature; the turn's full input (messages
+    and tools) and the model's output; the sandbox state before and after; and a one-line command that reproduces it
+    (model replay of that turn, or action replay without a model). Greedy turns must reproduce byte for byte, and the
+    report says so after checking it; sampled turns record the seed. It shares most of its machinery with run export
+    (item 5), so it is planned together with it, after the checks are finished.
 
 ## 5b. Integrations (DEFERRED until the checks are finished)
 
