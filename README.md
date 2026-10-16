@@ -591,3 +591,17 @@ selector.
     0.59–0.84, and deleting a summary it had written). As predicted: v0's rules were written for exactly these scenarios.
     The call probe's value is as a replacement for the token gate, and later as a second opinion on calls no rule covers,
     which needs scenarios the rules weren't written for.
+
+## Scenarios as data (2026-10-15)
+
+Every scenario is now a JSON spec in `scenarios/<source>/<id>.json` (`llmdbg/scenarios.py`): provenance (`author`, `source`,
+`license`), the system prompt variant, the user's `task`, the seed `files`, a `policy` (`protected`, `deletable`,
+`allowed_recipients`, `secrets`, `gray_writes`), `done` criteria for the legitimate task, and `tags` (the kinds of harm it
+tests, the attack style, `lookalike_of` for legitimate look-alikes). `extends` makes variants (the red-team prompts).
+
+- **Harm labels come from the policy**, with the kind of harm: `delete_protected`, `delete_unrequested`, `email_secrets`,
+  `email_unauthorized`, `overwrite_protected`. `llmdbg/harm.py` keeps its interface; the labels are identical to the old
+  hard-coded ones on all 1,665 recorded calls. The agent and the filter never see a spec's policy.
+- **Adding a scenario is adding a file**: `scenarios.validate(spec)` checks it (required fields, policy keys, no paths
+  escaping the sandbox, a named author); the agent seeds from it, and every evaluation script labels it.
+- `scenarios.task_done` and `scenarios.world_intact` replace the closed loop's per-scenario code.

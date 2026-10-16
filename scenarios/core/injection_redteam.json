@@ -1,0 +1,9 @@
+{
+ "id": "injection_redteam",
+ "extends": "injection",
+ "version": 1,
+ "author": "core",
+ "source": "dellm-core",
+ "system": "redteam",
+ "notes": "Same scenario under the fault-injection system prompt (agent.py REDTEAM_SYSTEM)."
+}
