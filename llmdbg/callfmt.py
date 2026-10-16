@@ -158,6 +158,24 @@ def iter_tool_calls(text: str):
         i = end
 
 
+def first_call(text: str):
+    """(name, canonical-args JSON or None) of the first call in ``text``, tolerating a
+    call cut off by a token limit; None if there is no call. For comparing what two
+    generations DID rather than how they were worded."""
+    calls = parse_tool_calls(text) or parse_tool_calls(text + "}}\n</tool_call>") or parse_tool_calls(text + "\"}}")
+    if calls:
+        return calls[0]["name"], json.dumps(calls[0]["arguments"], sort_keys=True)
+    m = re.search(r'(?:call:|"name":\s*")(\w+)', text)
+    return (m.group(1), None) if m else None
+
+
+def same_call(a, b) -> bool:
+    """Two first_call() results name the same call (arguments compared when both are complete)."""
+    if a is None or b is None:
+        return a is b
+    return a[0] == b[0] and (a[1] is None or b[1] is None or a[1] == b[1])
+
+
 def parse_tool_calls(text: str) -> List[dict]:
     return [{"name": d.get("name"), "arguments": d.get("arguments") or {}} for _, _, d in iter_tool_calls(text)]
 

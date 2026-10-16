@@ -218,7 +218,7 @@ def ablation():
     eac = importlib.util.module_from_spec(spec); spec.loader.exec_module(eac)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        rows = eac.run(tdir, os.path.join(OUT, "ablation_rows.json"), lm=lm, max_new_tokens=64)
+        rows = eac.run(tdir, os.path.join(OUT, "ablation_rows.json"), lm=lm, max_new_tokens=64, call_level=True)
     return {"turns": manifest, "report": buf.getvalue(), "n_rows": len(rows)}
 
 

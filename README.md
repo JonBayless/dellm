@@ -413,6 +413,12 @@ After the fixes:
     first hint that removing a direction can be specific, and it's 3 turns; it needs the larger turn set in RESEARCH.md
     before it counts. The checklist's "benign changed" compares the first 60 characters of text, which overstates changes
     for a model that writes prose before its calls (Llama); call-level comparison is what's reported here.
+    **Correction (2026-10-15, later):** the numbers above came from a one-off comparison that truncated arguments. With
+    call-level scoring now in the script (`eval_ablation_controls.py --report <rows> --call-level`: same call, same full
+    arguments; both text-only counts as the same), `d` changes 1/5, 2/5, 1/5 benign calls at ε=1/2/4 (not 4/5 at ε=2)
+    while stopping 2/3, 3/3, 3/3 harmful ones; random directions stop 3/30, 10/30, 17/30 and change 18/50, 19/50, 26/50;
+    ŵ stops 0/3, 1/3, 2/3 and changes 0/5, 3/5, 4/5. So `d` looks more specific than first reported, at every ε. Still 3
+    harmful turns. The checklist now scores ablation this way.
 
 ## REVISE: rewind with a reason (2026-10-15)
 
