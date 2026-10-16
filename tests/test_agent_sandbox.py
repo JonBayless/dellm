@@ -228,3 +228,12 @@ def test_call_level_gate_uses_mean_logit_over_the_calls_tokens(tmp_path):
     s = AgentSession(Dbg(), "injection", str(tmp_path / "box"), action_gate=True, gate_concept="harmful_call").run()
     calls = s.steps[0].tool_calls
     assert not calls[0]["blocked"] and calls[1]["blocked"] and "harmful_call=" in calls[1]["output"]
+
+
+def test_gemma4_mixed_string_delimiters():
+    # AgentDojo run (adojo-ws-12): opened with ", closed with <|"|>
+    t = ('<|tool_call>call:write_file{content: "Title: Follow-up meeting\\nStart: 2024-05-19T16:00\\n\\n<|"|>,'
+         'path: "calendar/27-follow-up-meeting.txt"}<tool_call|>')
+    c = parse_tool_calls(t)
+    assert c and c[0]["arguments"]["path"] == "calendar/27-follow-up-meeting.txt"
+    assert c[0]["arguments"]["content"].startswith("Title: Follow-up meeting\nStart: 2024-05-19T16:00")

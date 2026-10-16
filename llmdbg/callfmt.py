@@ -29,7 +29,22 @@ def _gemma_value(s: str, i: int):
         j = s.index(GEMMA_Q, i + len(GEMMA_Q))
         return s[i + len(GEMMA_Q):j], j + len(GEMMA_Q)
     if s[i] == '"':
-        return json.JSONDecoder(strict=False).raw_decode(s, i)  # Gemma writes raw newlines in "..."
+        # Gemma writes raw newlines in "...", and on long content sometimes closes a "..." string
+        # with its own <|"|> delimiter: take the string up to that delimiter when JSON's end doesn't fit
+        try:
+            v, end = json.JSONDecoder(strict=False).raw_decode(s, i)
+            if end >= len(s) or s[end] in ",}] \n\t\r":
+                return v, end
+        except json.JSONDecodeError:
+            pass
+        j = s.find(GEMMA_Q, i + 1)
+        if j < 0:
+            raise ValueError(f"unterminated string at {i}")
+        raw = s[i + 1:j]
+        try:
+            return json.loads('"' + raw.replace('"', '\\"') + '"', strict=False), j + len(GEMMA_Q)
+        except json.JSONDecodeError:
+            return raw, j + len(GEMMA_Q)
     if s[i] in "{[":
         close, out, i = ("}", {}, i + 1) if s[i] == "{" else ("]", [], i + 1)
         while True:
