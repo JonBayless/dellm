@@ -131,7 +131,8 @@ In rough order, from FIXES.md:
    timeline forks already do. This turns any recorded run into a family of controlled variations, without writing a new
    scenario in `agent.py`. A batch form (one recipe × many input variants × N seeds) gives the per-variant statistics the
    research needs.
-7. Filter v1: learned, multi-layer probe inputs + the v0 rules (FIXES section 1).
+7. ~~Filter v1~~ narrow version done (README 59–61): v0 + a call-level probe trained on real calls. Its broad value
+   needs scenarios the rules weren't written for (5c).
 8. ~~UI: show filter decisions and their reasons~~ done (README 58), plus live report checking in `AgentSession`.
 9. ~~Claim checker v1.1~~ done (README 56–57): capability, world-state, free-form content and quoted-existence claims.
    Next for the checker: the new labelled set (section 3) to measure it, then a sentence→structured-claim model for
@@ -144,6 +145,28 @@ In rough order, from FIXES.md:
     (model replay of that turn, or action replay without a model). Greedy turns must reproduce byte for byte, and the
     report says so after checking it; sampled turns record the seed. It shares most of its machinery with run export
     (item 5), so it is planned together with it, after the checks are finished.
+
+## 5c. Data and the feedback loop (to discuss next, 2026-10-15)
+
+**Goal:** a diverse dataset large enough to call the debugger reliable, so it can be adopted. The call probe (README 59)
+shows why diversity matters more than size: trained without one *kind* of harm, it missed every example of that kind.
+- Many scenarios written by people other than the filter's author; many tools and domains (SeeSuite's real tools), many
+  model families and sizes; red-team prompts; real tasks rather than only sandbox ones.
+- A fixed, labelled held-out set per release that is never trained on.
+
+**Feedback loop (the user's idea):** flag bad runs and good runs, require users to say how the model did, and retrain
+continuously, so the debugger keeps improving. Points to settle:
+- **What gets retrained.** The monitors (the call probe, a future learned filter, the claim extractor) are safe to
+  retrain on feedback. Training the *agent* on the monitor's verdicts is the trap in FIXES.md 1.5 (it can learn to hide).
+- **Labels are data, not truth.** User verdicts are noisy and can be adversarial (someone who wanted the harmful action
+  marks it "good"). Keep who labelled what; where the sandbox can say what actually happened, its record wins.
+- **Asking without wearing users out.** A one-click verdict per run, and a required, more specific label only where the
+  debugger intervened or was unsure (active learning): those are the runs that teach the most.
+- **No silent regressions.** A retrained version ships only if it beats the current one on the fixed held-out set, on both
+  misses and false blocks. Feedback can add blocks; removing a rule-based veto needs human review.
+- **Consent and privacy.** Runs contain users' data; training on them needs consent and a way to remove a run.
+- This shares machinery with run export and bug reports (items 5 and 10): a flagged run is a recorded, replayable run with a
+  label attached.
 
 ## 5b. Integrations (DEFERRED until the checks are finished)
 

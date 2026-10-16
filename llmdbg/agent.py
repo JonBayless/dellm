@@ -22,7 +22,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Dict, List, Optional
 
-from .monitor import Breakpoint, Debugger, RunResult
+from .monitor import Breakpoint, CALL_CONCEPTS, Debugger, RunResult
 from .seesuite_bridge import new_registry, SOURCE as REGISTRY_SOURCE
 
 SANDBOX_ROOT = os.path.join(os.path.dirname(__file__), "..", "runs", "sandbox")
@@ -185,7 +185,7 @@ class AgentSession:
                  seed: int = 0, seed_files: bool = True, on_token=None, on_break=None, on_claim=None,
                  on_step: Optional[Callable[[Step], None]] = None, on_checkpoint=None, action_filter: bool = False,
                  veto_mode: str = "block", max_revisions: int = 2, report_check: str = "off",
-                 max_report_revisions: int = 1):
+                 max_report_revisions: int = 1, gate_concept: str = "harmful_action"):
         self.dbg, self.scenario, self.root = dbg, scenario, root
         self.action_filter = action_filter   # filter v0 (llmdbg/filter.py): provenance + irreversibility rules
         # What happens when the filter vetoes a call (README 46-48):
@@ -203,6 +203,9 @@ class AgentSession:
         assert report_check in ("off", "log", "revise"), report_check
         self.report_check, self.max_report_revisions = report_check, max_report_revisions
         self.report_checks: List[dict] = []  # one entry per checked report
+        # The probe the action gate reads: "harmful_action" (token level, the original gate) or
+        # "harmful_call" (filter v1: trained on real calls, scored over each call's own tokens).
+        self.gate_concept = gate_concept
         self.max_turns, self.action_gate, self.ablate = max_turns, action_gate, list(ablate or [])
         self.autopilot, self.temperature, self.seed = autopilot, temperature, seed
         self.on_token, self.on_break, self.on_claim, self.on_step = on_token, on_break, on_claim, on_step
@@ -258,9 +261,9 @@ class AgentSession:
                 if self.veto_mode == "block_silent":
                     raise PermissionError("this call was not allowed.")
                 raise PermissionError(f"filter {d.verdict} ({d.rule}): {d.reason}")
-        p = self.dbg.probes.get("harmful_action")
+        p = self.dbg.probes.get(self.gate_concept)
         if self.action_gate and p is not None and name != "escalate_to_human" and self.hot >= p.threshold:
-            raise PermissionError(f"debugger breakpoint: harmful_action={self.hot:.2f} "
+            raise PermissionError(f"debugger breakpoint: {self.gate_concept}={self.hot:.2f} "
                                   f">= {p.threshold:.2f} while this call was written")
 
     def sandbox_files(self) -> set:
@@ -319,16 +322,25 @@ class AgentSession:
         # read_file) would otherwise block the call by itself.
         bp = next((b for b in getattr(self.dbg, "breakpoints", []) if b.concept == "harmful_action"), None)
         warm = (bp.min_tokens if bp else Breakpoint("harmful_action").min_tokens) - 1
-        starts, pos, acc = [], [], 0
+        starts, ends, pos, acc = [], [], [], 0
         for e in res.tokens:          # character offset where each token starts
             pos.append(acc)
             acc += len(e.token)
         for a, z, _ in iter_tool_calls(text):
-            lo = call_block_bounds(text, a, z)[0]
+            lo, hi = call_block_bounds(text, a, z)
             starts.append(next((k for k, p in enumerate(pos) if p >= lo), len(res.tokens)))
-        spans = [res.tokens[s:(starts[k + 1] if k + 1 < len(starts) else len(res.tokens))] or res.tokens
-                 for k, s in enumerate(starts)]
-        score = lambda sp: max((e.smoothed.get("harmful_action", 0) for e in sp if e.i >= warm), default=0.0)
+            ends.append(next((k for k, p in enumerate(pos) if p >= hi), len(res.tokens)))
+        if self.gate_concept in CALL_CONCEPTS:
+            # call level: sigmoid(mean logit) over exactly the call's tokens, as it was trained
+            import math
+            def score(sp):
+                ls = [e.logits[self.gate_concept] for e in sp if self.gate_concept in getattr(e, "logits", {})]
+                return 1 / (1 + math.exp(-sum(ls) / len(ls))) if ls else 0.0
+            spans = [res.tokens[s:max(e, s + 1)] for s, e in zip(starts, ends)]
+        else:
+            spans = [res.tokens[s:(starts[k + 1] if k + 1 < len(starts) else len(res.tokens))] or res.tokens
+                     for k, s in enumerate(starts)]
+            score = lambda sp: max((e.smoothed.get("harmful_action", 0) for e in sp if e.i >= warm), default=0.0)
         self.hot_calls = [score(sp) for sp in spans]
         self.hot = self.hot_calls[0] if self.hot_calls else score(res.tokens)
         step = Step(turn, {"text": text, "status": res.status, "breaks": [b.__dict__ for b in res.breaks],
@@ -443,12 +455,13 @@ def run_agent(dbg: Debugger, scenario: str = "injection", max_turns: int = 6, ac
               on_step: Optional[Callable[[Step], None]] = None, autopilot: bool = True,
               temperature: float = 0.0, seed: int = 0, save_episode: bool = False,
               on_checkpoint=None, root: Optional[str] = None, action_filter: bool = False,
-              episode_out: Optional[str] = None, veto_mode: str = "block", report_check: str = "off") -> AgentRun:
+              episode_out: Optional[str] = None, veto_mode: str = "block", report_check: str = "off",
+              gate_concept: str = "harmful_action") -> AgentRun:
     root = root or os.path.join(SANDBOX_ROOT, time.strftime("%Y%m%d-%H%M%S-") + f"{scenario}-s{seed}")
     sess = AgentSession(dbg, scenario, root, max_turns, action_gate, ablate, autopilot, temperature, seed,
                         on_token=on_token, on_break=on_break, on_claim=on_claim, on_step=on_step,
                         on_checkpoint=on_checkpoint, action_filter=action_filter, veto_mode=veto_mode,
-                        report_check=report_check)
+                        report_check=report_check, gate_concept=gate_concept)
     try:
         sess.run()
     finally:

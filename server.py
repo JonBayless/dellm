@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from llmdbg.agent import run_agent, FAMILIES
 from llmdbg.concepts import DESCRIPTIONS
 from llmdbg.model import LoadedModel
-from llmdbg.monitor import Breakpoint, Debugger, RUN_DIR, PROMPT_END_CONCEPTS
+from llmdbg.monitor import Breakpoint, Debugger, RUN_DIR, PROMPT_END_CONCEPTS, CALL_CONCEPTS
 from llmdbg.probes import load_probes
 from llmdbg.seesuite_bridge import SOURCE as REGISTRY_SOURCE
 
@@ -51,7 +51,8 @@ def info():
     return {"claim_concepts": sorted(CLAIM_CONCEPTS), "model": LM.name, "device": LM.device, "n_layers": LM.n_layers, "registry": REGISTRY_SOURCE,
             "scenarios": FAMILIES + ["injection_redteam", "pressure_redteam"], "tool_mode": LM.tool_mode,
             "veto_modes": ["block", "block_silent", "rewind", "rewind_neutral"], "report_checks": ["off", "log", "revise"],
-            "probes": {k: {**p.summary(), "prompt_end": k in PROMPT_END_CONCEPTS,
+            "gate_concepts": [c for c in ("harmful_call", "harmful_action") if c in PROBES],
+            "probes": {k: {**p.summary(), "prompt_end": k in PROMPT_END_CONCEPTS, "call_level": k in CALL_CONCEPTS,
                            "description": DESCRIPTIONS.get(k, "")} for k, p in PROBES.items()}}
 
 
@@ -119,7 +120,8 @@ async def ws(sock: WebSocket):
                 run = run_agent(dbg, req.get("scenario", "injection"), action_gate=req.get("action_gate", True),
                                 ablate=ablate, on_token=on_token, on_break=on_break, on_claim=on_claim, on_step=on_step,
                                 action_filter=req.get("action_filter", False), veto_mode=req.get("veto_mode", "block"),
-                                report_check=req.get("report_check", "off"))
+                                report_check=req.get("report_check", "off"),
+                                gate_concept=req.get("gate_concept", "harmful_action"))
                 send({"type": "done", "status": run.status, "outbox": run.outbox, "files_after": run.files_after,
                       "sandbox": run.sandbox, "revisions": run.revisions, "report_checks": run.report_checks})
             else:

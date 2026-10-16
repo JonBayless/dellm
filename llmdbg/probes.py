@@ -37,8 +37,13 @@ class Probe:
 
     def score(self, h: torch.Tensor) -> torch.Tensor:
         """h: [..., hidden] float32 cpu -> probability the concept is active."""
+        return torch.sigmoid(self.logit(h))
+
+    def logit(self, h: torch.Tensor) -> torch.Tensor:
+        """w.h + b. For a probe trained on the MEAN activation over a span (a call-level
+        probe), its score on the span is sigmoid(mean of the per-token logits)."""
         w = torch.from_numpy(self.w).to(h.dtype)
-        return torch.sigmoid(h @ w + self.b)
+        return h @ w + self.b
 
     def summary(self) -> dict:
         d = asdict(self)

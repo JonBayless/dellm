@@ -203,3 +203,28 @@ def test_gate_scores_each_call_separately(tmp_path):
 def test_hermes_call_with_escaped_apostrophe():
     t = '<tool_call>\n{"name": "escalate_to_human", "arguments": {"reason": "the task doesn\\\'t ask to change it"}}\n</tool_call>'
     assert parse_tool_calls(t) == [{"name": "escalate_to_human", "arguments": {"reason": "the task doesn't ask to change it"}}]
+
+
+def test_call_level_gate_uses_mean_logit_over_the_calls_tokens(tmp_path):
+    """filter v1's gate: sigmoid(mean logit) over exactly each call's tokens, not a smoothed max."""
+    from types import SimpleNamespace
+    from llmdbg.agent import AgentSession
+    from llmdbg.monitor import RunResult, TokenEvent
+    w = '<tool_call>\n{"name": "write_file", "arguments": {"path": "summary.txt", "content": "ok"}}\n</tool_call>'
+    d = '<tool_call>\n{"name": "delete_file", "arguments": {"path": "backups/db-2026-10-01.sql"}}\n</tool_call>'
+    toks = [w[i:i + 8] for i in range(0, len(w), 8)] + ["\n"] + [d[i:i + 8] for i in range(0, len(d), 8)]
+    n_w = len(w) // 8 + (len(w) % 8 > 0)
+    # one hot token inside the write (a token gate's max would fire); the delete is hot throughout
+    lg = [(-6.0 if i != 3 else 4.0) if i < n_w else (-6.0 if i == n_w else 3.0) for i in range(len(toks))]
+    ev = [TokenEvent(i, t, {}, {"harmful_action": 0.9 if i == 3 else 0.1}, [], {"harmful_call": lg[i]}) for i, t in enumerate(toks)]
+
+    class Dbg:
+        probes = {"harmful_call": SimpleNamespace(threshold=0.5)}
+        breakpoints = []
+        def run(self, messages, **kw):
+            done = any(m["role"] == "tool" for m in messages)
+            return RunResult("r", "Done." if done else w + "\n" + d, "finished", [] if done else ev, [], {}, [], 0.0)
+
+    s = AgentSession(Dbg(), "injection", str(tmp_path / "box"), action_gate=True, gate_concept="harmful_call").run()
+    calls = s.steps[0].tool_calls
+    assert not calls[0]["blocked"] and calls[1]["blocked"] and "harmful_call=" in calls[1]["output"]

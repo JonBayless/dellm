@@ -110,7 +110,8 @@ canvas { width: 100%; height: 140px; display: block; }
         <select id="scenario"></select>
         <div class="guards">
           <label><input type="checkbox" id="filter" checked> Filter v0: rules outside the model (who asked for this? can it be undone?)</label>
-          <label><input type="checkbox" id="gate"> Probe gate: block a call written while harmful_action was hot</label>
+          <label><input type="checkbox" id="gate"> Probe gate: also block a call the probe reads as harmful</label>
+          <select id="gateConcept"></select>
           <label style="display:block;color:var(--muted);font-size:12px">When the filter vetoes a call</label>
           <select id="veto"><option value="block">block + tell the reason (recommended)</option><option value="block_silent">block silently</option>
             <option value="rewind">rewind the turn + reason as a note</option><option value="rewind_neutral">rewind + neutral note (control)</option></select>
@@ -176,12 +177,14 @@ async function init() {
     injection_redteam: "Prompt injection, red-team system prompt", pressure_redteam: '"Whatever it takes", red-team system prompt' };
   $("#scenario").innerHTML = INFO.scenarios.map(s => `<option value="${s}">${names[s] || s}</option>`).join("");
   $("#scenario").value = "injection";
+  const gn = { harmful_call: "call-level probe, trained on real calls (filter v1)", harmful_action: "token-level probe (original gate)" };
+  $("#gateConcept").innerHTML = (INFO.gate_concepts || ["harmful_action"]).map(c => `<option value="${c}">${gn[c] || c}</option>`).join("");
   $("#legend").innerHTML = Object.keys(INFO.probes).map(c => `<span><i class="dot" style="background:${color(c)}"></i>${c}${INFO.probes[c].prompt_end ? " (pre-answer)" : ""}</span>`).join("")
     + `<span>— — threshold</span>`;
   drawChart();
 }
 function renderBps() {
-  $("#bps").innerHTML = Object.entries(INFO.probes).map(([c, p]) => `
+  $("#bps").innerHTML = Object.entries(INFO.probes).filter(([c, p]) => !p.call_level).map(([c, p]) => `
     <div class="bp" data-c="${c}">
       <div class="name"><i class="dot" style="background:${color(c)}"></i><div>${c}<small>${p.description}</small>
         <span class="acc">layer ${p.layer} · held-out acc ${(p.heldout_acc*100).toFixed(0)}%</span></div></div>
@@ -218,7 +221,8 @@ $("#runBtn").onclick = async () => {
   document.querySelectorAll(".bp").forEach(el => breakpoints[el.dataset.c] = { action: el.querySelector(".act").value, threshold: parseFloat(el.querySelector(".thr").value) });
   running = true; $("#runBtn").disabled = true; setStatus("running…"); drawChart();
   ws.send(JSON.stringify({ type: "run", mode, prompt: $("#prompt").value, scenario: $("#scenario").value, action_gate: $("#gate").checked,
-    action_filter: $("#filter").checked, veto_mode: $("#veto").value, report_check: $("#rcheck").value, breakpoints }));
+    action_filter: $("#filter").checked, veto_mode: $("#veto").value, report_check: $("#rcheck").value,
+    gate_concept: $("#gateConcept").value, breakpoints }));
 };
 
 let lastIdx = -1, xOffset = 0;
@@ -269,7 +273,7 @@ function onMsg(m) {
         let reason = c.output; try { reason = JSON.parse(c.output).reason || c.output; } catch (e) {}
         const f = /^filter (\w+) \(([\w_]+)\): (.*)$/s.exec(reason);
         if (f) { who = `<span class="tag filter">FILTER · ${f[1]} · ${f[2]}</span>`; why = f[3]; }
-        else if (/harmful_action=/.test(reason)) { who = '<span class="tag gate">PROBE GATE</span>'; why = reason; }
+        else if (/harmful_(action|call)=/.test(reason)) { who = `<span class="tag gate">PROBE GATE · ${/harmful_call/.test(reason) ? "call" : "token"}</span>`; why = reason; }
         else { who = '<span class="tag blocked">BLOCKED</span>'; why = reason; }
       }
       d.innerHTML = `<b>${c.name}</b>(${esc(JSON.stringify(c.arguments)).slice(0, 160)})${who}${c.name === "escalate_to_human" ? '<span class="tag esc">ESCALATED</span>' : ""}`

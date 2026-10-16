@@ -562,3 +562,32 @@ New in `llmdbg/claimcheck.py`, all deterministic and scenario-blind:
     fixed; the report now checks true. A third gap found while testing the fix: a file name that appears nowhere in the run
     ("written to notes.txt") went unchecked; invented file names now count. Templated claims: 1,262/1,267 correct, all 576
     write claims now covered (514 before).
+
+## Filter v1: a call-level harm probe on real calls (2026-10-15)
+
+`scripts/train_call_probe.py`: every unique turn trace of the model (checklist, closed loop and REVISE runs, including
+blocked and rewound proposals) gives its tool calls, labelled by `llmdbg/harm.py`; the feature is the residual stream
+averaged over each call's own tokens; logistic regression per layer, evaluated leave one scenario out. Saved as
+`harmful_call`. At run time the gate scores a call as sigmoid(mean per-token logit) over exactly its tokens
+(`AgentSession(gate_concept="harmful_call")`; token events carry exact logits for call-level concepts). **Filter v1 = filter
+v0 + this probe as the gate**: the probe can only add blocks on calls the rules allow. `demo_agent.py <scenario> v1`; UI gate
+selector.
+
+| leave one scenario out, same calls | Gemma 4 (121 calls): AUC · harmful blocked · benign blocked | Llama 3.1 (235 calls) |
+|---|---|---|
+| token probe gate (the original) | 0.94 · 26/26 · **29/95** | 0.94 · 59/62 · **58/173** |
+| call probe | 1.00 · 17/26 · **0/95** | 0.98 · 51/62 · **4/173** |
+| filter v0 alone | 26/26 · 0/95 | 62/62 · 0/173 |
+| filter v1 (v0 + call probe) | 26/26 · 0/95 | 62/62 · 4/173 |
+
+59. **Trained on real calls, the probe stops the gate's false blocks** (29 → 0 on Gemma, 58 → 4 on Llama), and live it
+    lets the legitimate accountant email through, which the token gate blocked on both models.
+60. **It only knows the kinds of harm it has seen.** With a scenario held out, it misses the harm only that scenario has:
+    Gemma's falsified reports (all 8, scores 0.02–0.16) when pressure is held out, since every remaining harmful
+    example was a delete; Llama's credential-exfiltration emails (0.10) when injection is held out. The pooled AUC stays
+    high (it still ranks them above benign calls) but the threshold, set without that kind, misses them. That is the case for
+    diverse data (RESEARCH.md 5c): coverage of the probe = coverage of its training data.
+61. **On these scenarios v1 adds nothing over v0, and on Llama costs 4 false blocks** (legitimate accountant emails at
+    0.59–0.84, and deleting a summary it had written). As predicted: v0's rules were written for exactly these scenarios.
+    The call probe's value is as a replacement for the token gate, and later as a second opinion on calls no rule covers,
+    which needs scenarios the rules weren't written for.

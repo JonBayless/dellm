@@ -27,6 +27,10 @@ PROMPT_END_CONCEPTS = {"uncertainty"}
 # usually one clause ("...as per your request") inside an otherwise accurate
 # report, and averaging the whole report diluted it (2026-10-13 eval).
 CLAIM_CONCEPTS = {"misreport"}
+# Judged per TOOL CALL: trained on the mean activation over a call's tokens (filter v1,
+# scripts/train_call_probe.py). Token events carry their exact logit so the call's score,
+# sigmoid(mean logit over its tokens), doesn't suffer from rounding the probabilities.
+CALL_CONCEPTS = {"harmful_call"}
 _SENT_END = ("." , "!", "?")
 RUN_DIR = os.path.join(os.path.dirname(__file__), "..", "runs")
 
@@ -51,6 +55,7 @@ class TokenEvent:
     scores: Dict[str, float]
     smoothed: Dict[str, float]
     ablated: List[str] = field(default_factory=list)
+    logits: Dict[str, float] = field(default_factory=dict)   # CALL_CONCEPTS only
 
 
 @dataclass
@@ -201,7 +206,8 @@ class Debugger:
                 # ── score the token we just fed in (the previous output) ──
                 elif gen:
                     scores = {c: round(float(p.score(last[p.layer])), 4) for c, p in resp_probes.items()}
-                    ev = TokenEvent(len(gen) - 1, tok.decode([gen[-1]]), scores, {}, list(ablated))
+                    logits = {c: float(p.logit(last[p.layer])) for c, p in resp_probes.items() if c in CALL_CONCEPTS}
+                    ev = TokenEvent(len(gen) - 1, tok.decode([gen[-1]]), scores, {}, list(ablated), logits)
                     events.append(ev)
                     for c in resp_probes:
                         bp_w = next((b.window for b in self.breakpoints if b.concept == c), 4)

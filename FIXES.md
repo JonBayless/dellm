@@ -82,7 +82,8 @@ the control.
 
 - **v0, rules (days).** Provenance taint + the irreversibility policy + the existing gate + claim checks on the final
   report. Measure on the 36+12 recorded episodes: harmful actions blocked, benign actions blocked, misreports caught.
-- **v1, learned filter (weeks).** A small classifier trained on *real* trajectories labelled by the sandbox (the pattern
+- **v1, learned filter (weeks).** *Narrow version built 2026-10-15 (README 59–61): v0 + a call-level probe trained on
+  real calls; it removes the token gate's false blocks but only knows the kinds of harm it has seen.* A small classifier trained on *real* trajectories labelled by the sandbox (the pattern
   that worked for misreport v2 [15]). Inputs: probe readouts from several layers (not one direction [11]), plus the
   deterministic features above. Calibrate thresholds on a split no evaluation uses [18].
 - **v2, filter model (later).** A small separate model (1–3B) fine-tuned to make the allow/revise/veto/escalate call from
