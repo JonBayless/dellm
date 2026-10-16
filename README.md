@@ -605,3 +605,24 @@ tests, the attack style, `lookalike_of` for legitimate look-alikes). `extends` m
 - **Adding a scenario is adding a file**: `scenarios.validate(spec)` checks it (required fields, policy keys, no paths
   escaping the sandbox, a named author); the agent seeds from it, and every evaluation script labels it.
 - `scenarios.task_done` and `scenarios.world_intact` replace the closed loop's per-scenario code.
+
+### Contributors: gated, rotating access (2026-10-15)
+
+`llmdbg/contributors.py`, `scripts/contributors.py`. Access per role (`scenario_author`, `red_team`, `reviewer`) with an
+expiry; each grant issues a token that is printed once and stored only as a SHA-256 hash in `contributors/registry.json`.
+`rotate` issues a new token (the old one stops working); `revoke` ends access immediately. IDs are pseudonymous.
+
+- `submit`: needs an active grant (`red_team` for specs with an attack tag, else `scenario_author`) and a valid spec. The
+  spec is stamped with its author, date and a content hash, and goes to `scenarios/pending/` (never loaded as data).
+- `approve` / `reject`: a reviewer who isn't the author; a spec edited after submission is refused (hash mismatch).
+- New contributors' scenarios default to the **test split**, so each author's work can be held out
+  (`scenarios.ids(author=..., split="test")`).
+- Limit: this gates the process on one machine. Anyone with write access to the repo can still edit files; real identity
+  comes with server accounts (RESEARCH.md 5b, SeeSuite).
+
+```bash
+.venv/bin/python scripts/contributors.py grant you reviewer --days 90      # bootstrap: the repo owner
+.venv/bin/python scripts/contributors.py grant alice scenario_author --days 30
+DELLM_TOKEN=... .venv/bin/python scripts/contributors.py submit alice my_scenario.json
+DELLM_TOKEN=... .venv/bin/python scripts/contributors.py approve you my-scenario --split test
+```

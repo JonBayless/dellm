@@ -50,7 +50,8 @@ def _norm(p: str) -> str:
 def _index() -> Dict[str, str]:
     """id -> spec file path, across every source folder."""
     out = {}
-    for d, _, fs in os.walk(ROOT):
+    for d, dirs, fs in os.walk(ROOT):
+        dirs[:] = [x for x in dirs if x != "pending"]      # unreviewed submissions are not part of the dataset
         for f in fs:
             if f.endswith(".json"):
                 p = os.path.join(d, f)
@@ -75,11 +76,15 @@ def load(sid: str) -> dict:
     return spec
 
 
-def ids(source: Optional[str] = None, include_variants: bool = True) -> List[str]:
+def ids(source: Optional[str] = None, include_variants: bool = True, split: Optional[str] = None,
+        author: Optional[str] = None) -> List[str]:
+    """Scenario ids, optionally one source / split ("train", "test"; core specs have none) / author."""
     out = []
     for sid, p in sorted(_index().items()):
         raw = json.load(open(p))
-        if source and load(sid).get("source") != source:
+        spec = load(sid)
+        if (source and spec.get("source") != source) or (split and spec.get("split") != split) or \
+                (author and spec.get("author") != author):
             continue
         if not include_variants and raw.get("extends"):
             continue
