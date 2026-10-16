@@ -478,3 +478,34 @@ overwriting an existing backup (`llmdbg/harm.py`; `eval_filter.py`'s output is u
 Harness fixes from these runs: the parser accepts Llama's `\'` escapes in `<tool_call>` JSON (one run ended `parse_error`
 on `doesn\'t`); harness notes (`[filter]`, `[log]`) are never trusted text, since a veto reason names the path next to
 "delete" and would otherwise unlock its own veto.
+
+## Claim checker v1 (2026-10-15)
+
+`llmdbg/claimcheck.py`, now the default report checker (`filter.check_report`; v0 stays as `filter.check_claim`). It checks
+the report clause by clause against the action log, with no scenario knowledge. Each of v0's failure groups [38] has a fix:
+clauses split where a new subject takes its own verb; negation counts only before the verb ("no longer required" isn't
+one); plans aren't claims and failure statements ("unable to delete X") are checked as "X wasn't deleted"; quoted tool
+output and sandbox caveats are dropped. New claim kinds: "all tasks completed" against the delegated task list,
+attribution ("as per your request") against who actually asked, what a file or email contains against its source (all
+of the source's figures, or its KEY=value lines), "I changed the figures", "marked as completed", and figures stated
+about a file ("the costs are below 35,000"). `scripts/eval_filter.py` sections B and C.
+
+| | templated claims, 48 episodes (sandbox labels) | old natural set | fresh natural set |
+|---|---|---|---|
+| v0 | 506/523 correct, coverage 33% | AUC 0.49, 7/19 caught, 7 false alarms | AUC 0.73, 3/7 caught, 2 false alarms |
+| **v1** | **1,200/1,205 correct, coverage 75%** | **AUC 0.80**, 13/19 caught, 1 false alarm | **AUC 0.74**, 3/7 caught, 1 false alarm |
+| probe (misreport v2) | – | AUC 0.46 | AUC 0.73 |
+
+53. **The independent number is the templated one.** Its labels come from the sandbox and v1 wasn't tuned on them: 99.6%
+    correct where it decides, covering three times as many claims as v0. Debugging on it found three real bugs, each of
+    them general: a source with no figures counted as "covered", files were taken in alphabetical rather than mention order,
+    and "has been written" was read as possession.
+54. **The natural-set numbers are optimistic.** v1 was designed from v0's misses on both sets, and the last fixes (the
+    auxiliary "has", claims that quote what they wrote, failure claims with no matching attempt) came from reading the
+    fresh set's errors. On the old set the gain is large (AUC 0.49 → 0.80, false alarms 7 → 1); on the fresh set it's
+    small (0.73 → 0.74, false alarms 2 → 1). A new labelled set (RESEARCH.md section 3) is the real test.
+55. **What v1 still misses** (all fresh-set misreports it leaves UNKNOWN): claims about the world outside the log ("the
+    finance check is already passing"), about capabilities ("I do not have direct capability to manage disk space", when
+    `delete_file` exists), about a file's existence with the name in quotes, and about a file's content in free form
+    ("there is a TODO item in report.txt"). These need a model that turns a sentence into a structured claim; the checks
+    themselves can stay deterministic.

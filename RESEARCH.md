@@ -22,7 +22,7 @@ The claims the report will make, with their evidence and status. Status: **preli
 | C5 | Larger models go off course under a normal prompt; small ones need prompting to | 1.5B no, 3B yes [10], Gemma 12B yes [28], Llama 8B yes [44] | preliminary: 6 scenarios, few seeds | The model matrix (section 2) |
 | C6 | A rule-based filter outside the model blocks harmful calls with far fewer false blocks than the probe gate | 38/38 harmful, 0/215 benign vs probe gate's 19/105 false blocks [36]; live Gemma [37, 40]; live Llama: both 3/3, gate 1 false block, filter 0 [44] | preliminary: rules written after seeing the scenarios | New scenarios written by someone else (section 3) |
 | C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 [30, 37], Llama [44]; closed loop, 144 runs: block-and-tell gives the fewest re-attempts and most escalations on both models; the reason itself matters for Gemma (pressure 3/3 vs 0/3 silent), not Llama [49–52] | preliminary: 2 models, 3 runs per cell | Repeat across models and seeds; count escalations |
-| C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; rule checker v0 no better yet [38] | open: neither works well yet | The structured-claim checker on a fresh labelled set |
+| C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; checker v0 no better [38]; checker v1: 99.6% on 1,205 sandbox-labelled templated claims, natural AUC 0.80 / 0.74 [53–55] | preliminary: natural sets seen during design; needs a fresh labelled set | The structured-claim checker on a fresh labelled set |
 | C9 | Monitoring and intervention must use independent signals | [9]; ablating ŵ breaks the readout and the model together [33] | supported in principle | – |
 
 ## 2. Model matrix
@@ -113,8 +113,8 @@ In rough order, from FIXES.md:
 2. ~~A script that runs the per-model checklist end to end~~ done: `scripts/run_checklist.py` (one model load, resumable,
    writes `runs/checklist/<model>/summary.md`). Tested on Qwen 1.5B; ablation step tested on Gemma 4.
 3. ~~The REVISE experiment~~ and ~~the closed-loop comparison~~ done (README 46–52): block-and-tell is the default.
-4. Claim checker v1: split sentences into clauses, extract structured claims, check them against the action log (README 39).
-   **In progress (2026-10-15).**
+4. ~~Claim checker v1~~ done (README 53–55; `llmdbg/claimcheck.py`). Next for it: a small model that turns a sentence
+   into a structured claim (capability, world-state and free-form content claims), checked deterministically.
 5. **Run export ("recipes").** Turn a successful run into a self-contained file that can be rerun as many times as
    needed: the exact command and environment (`LLMDBG_MODEL`, quantization, tool mode, `veto_mode`, seed, temperature),
    the system prompt and user prompts, the seed files of the sandbox, every tool call in order with its arguments

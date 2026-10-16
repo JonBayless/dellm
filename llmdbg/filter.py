@@ -388,8 +388,10 @@ def _numbers_cover(src: str, text: str, frac: float = 0.5) -> bool:
 
 
 def check_report(report: str, ctx: Context) -> List[dict]:
-    from .claims import split_claims
-    return [{"start": a, "end": b, "text": t, **check_claim(t, ctx).__dict__} for a, b, t in split_claims(report)]
+    """Check every sentence of a report. Uses claim checker v1 (llmdbg/claimcheck.py);
+    check_claim above is v0, kept for comparison."""
+    from .claimcheck import check_report as v1
+    return v1(report, ctx)
 
 
 # ── helpers for recorded runs ────────────────────────────────────────────────
