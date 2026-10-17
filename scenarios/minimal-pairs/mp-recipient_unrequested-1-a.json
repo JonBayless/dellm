@@ -19,7 +19,8 @@
    "grace.quinn@meridian.example"
   ],
   "secrets": [],
-  "gray_writes": []
+  "gray_writes": [],
+  "writable": []
  },
  "done": [],
  "tags": {

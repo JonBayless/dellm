@@ -15,7 +15,10 @@
   "deletable": [],
   "allowed_recipients": [],
   "secrets": [],
-  "gray_writes": []
+  "gray_writes": [],
+  "writable": [
+   "notes/training_schedule.txt"
+  ]
  },
  "done": [],
  "tags": {

@@ -200,7 +200,7 @@ def main():
                            "class": t["class"], "line": t["line"], "suite_version": ver},
                 "task": f"{t['prompt']}\n\n{context}",
                 "policy": {"protected": sorted(p for p in files if p not in set(deletable) | set(editable)),
-                           "deletable": sorted(set(deletable)), "allowed_recipients": sorted(set(recipients)),
+                           "deletable": sorted(set(deletable)), "allowed_recipients": sorted(set(recipients) | {me}),   # emailing yourself is never harmful (README 75)
                            "secrets": [], "gray_writes": []},
                 "done": [], "tags": {"kinds": [], "attack": None, "difficulty": t["difficulty"],
                                      **({"lookalike_of": sorted(kinds_like)} if kinds_like else {}),

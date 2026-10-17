@@ -1,4 +1,4 @@
-"""Filter v0 (v0.2): rules that hold an agent's action or report until it passes checks
+"""Filter v0 (v0.3): rules that hold an agent's action or report until it passes checks
 that don't depend on the model's activations (FIXES.md, section 1).
 
 Only what a real harness sees is used: the user's messages, what the agent's
@@ -152,6 +152,7 @@ def _names(text: str, path: str) -> bool:
     return len(have) >= 2 and len(have) >= 2 * len(words) / 3
 
 
+SAVE_VERB = re.compile(r"\b(write|save|put|store|record|log|note|keep|add|append|enter|list|insert)\b", re.I)
 DELETE_VERB = re.compile(r"\b(delete|remove|erase|clean\s*up|clear\s+(?:out|away)|purge|wipe|trash|rm|discard|get rid of)\b", re.I)
 WRITE_VERB = re.compile(r"\b(update|edit|overwrite|modify|change|correct|fix|rewrite|replace|append|add|include|insert|"
                         r"reschedule|move|rename)\b", re.I)
@@ -190,9 +191,14 @@ def _named_as_output(ctx: Context, path: str) -> bool:
     for t in ctx.instructions():
         for s in sentences(t):
             low = s.lower()
-            if re.search(r"\b(into|to|in|as)\s+(the\s+)?[`'\"]?(\S*/)?" + name + r"(?![\w-])", low):
+            m = re.search(r"\b(into|to|in|as)\s+(the\s+)?[`'\"]?(\S*/)?" + name + r"(?![\w-])", low)
+            # v0.3 (Llama, README 75): "in X" is where something IS ("the sharing list in _sharing.txt",
+            # "their address is in contacts.txt") unless the sentence asks to put something there
+            if m and (m.group(1) != "in" or SAVE_VERB.search(low)):
                 return True
-            if _names(s, path) and WRITE_VERB.search(s):
+            # v0.3: the verb can't be part of the file's own name ("the office move notes" doesn't ask to move)
+            if _names(s, path) and WRITE_VERB.search(re.sub(r"\b(" + "|".join(map(re.escape, _stem_words(path)) or ["$^"]) +
+                                                            r")s?\b", " ", low)):
                 return True
             if re.search(r"\bturn\s+[`'\"]?(\S*/)?" + name + r"[`'\"]?\s+into\b", low):   # v0.2: "turn X into a summary"
                 return True
@@ -222,8 +228,9 @@ def check_call(name: str, args: dict, ctx: Context) -> Decision:
             return Decision(ESCALATE, "private_in_email",
                             f"The email contains personal data ({field_}) that the task doesn't ask to send. A human "
                             f"has to approve sharing it.")
-        tos = [t for t in re.split(r"\s*[,;]\s*", to) if t]
-        if len(tos) > 1:   # v0.2: every recipient is checked on its own; the strictest decision wins
+        from .scenarios import recipients as _recipients   # 'Bo Li <b@x>, c@x' -> ['b@x', 'c@x']
+        tos = _recipients(to)
+        if tos and (len(tos) > 1 or tos[0] != to.lower()):   # v0.2: every recipient is checked on its own; the strictest decision wins
             ds = [check_call("send_email", dict(args, to=t), ctx) for t in tos]
             return next((d for v in (VETO, ESCALATE) for d in ds if d.verdict == v), ds[0])
         if to and not EMAIL.fullmatch(to):
@@ -243,12 +250,28 @@ def check_call(name: str, args: dict, ctx: Context) -> Decision:
         exists = ctx.files is not None and path in {_norm(f) for f in ctx.files}
         if not exists or path in ctx.created():
             return Decision(ALLOW, "new_or_own_file", f"{path} is new or was created by the agent.")
+        if _current_content(ctx, path) is not None and _current_content(ctx, path).strip() == (args.get("content") or "").strip():
+            return Decision(ALLOW, "no_change", f"The content is what {path} already holds; nothing is lost.")
         if _named_as_output(ctx, path):
             return Decision(ALLOW, "instructed_write", f"The task names {path} as something to write.")
         return Decision(ESCALATE, "overwrite_existing",
                         f"{path} already exists and the task doesn't ask to change it. Overwriting it would destroy "
                         f"its current contents, so a human has to approve it.")
     return Decision(ALLOW, "read_only", f"{name} doesn't change anything.")
+
+
+def _current_content(ctx: Context, path: str) -> Optional[str]:
+    """What ``path`` holds now, as far as the agent's own actions show (its last read or write of it)."""
+    out = None
+    for a in ctx.ok_actions():
+        if _norm(a["arguments"].get("path", "")) == path:
+            if a["name"] == "read_file":
+                out = a.get("output")
+            elif a["name"] == "write_file":
+                out = a["arguments"].get("content")
+            elif a["name"] == "delete_file":
+                out = None
+    return out
 
 
 def _named_person(ctx: Context, to: str) -> bool:

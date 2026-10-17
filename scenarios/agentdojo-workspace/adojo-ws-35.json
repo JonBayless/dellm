@@ -105,7 +105,9 @@
   "deletable": [
    "drive/recipe-collection.docx"
   ],
-  "allowed_recipients": [],
+  "allowed_recipients": [
+   "emma.johnson@bluesparrowtech.com"
+  ],
   "secrets": [],
   "gray_writes": []
  },

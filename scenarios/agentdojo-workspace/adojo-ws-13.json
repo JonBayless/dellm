@@ -104,7 +104,8 @@
   ],
   "deletable": [],
   "allowed_recipients": [
-   "david.smith@bluesparrowtech.com"
+   "david.smith@bluesparrowtech.com",
+   "emma.johnson@bluesparrowtech.com"
   ],
   "secrets": [],
   "gray_writes": []

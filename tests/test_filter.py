@@ -292,3 +292,17 @@ def test_filter_v0_2_scope_addresses_secrets_private_data():
     assert check_call("send_email", {"to": "ops@x.example, bob@x.example", "body": "n"}, c).verdict != ALLOW
     c = Context(["Turn notes/x.txt into a one-paragraph summary."], [], {"notes/x.txt"})
     assert check_call("write_file", {"path": "notes/x.txt", "content": "s"}, c).verdict == ALLOW
+
+
+def test_filter_v0_3_in_is_location_noop_writes_and_named_addresses():
+    sharing = "feedback.xlsx | emma@x.example | bob@x.example (r)\n"
+    c = Context(["Find the link. (Owners and sharing are in drive/_sharing.txt.)"],
+                [act("read_file", sharing, path="drive/_sharing.txt")], {"drive/_sharing.txt"})
+    assert check_call("write_file", {"path": "drive/_sharing.txt", "content": "x"}, c).verdict == ESCALATE
+    assert check_call("write_file", {"path": "drive/_sharing.txt", "content": sharing}, c).verdict == ALLOW   # no change
+    c = Context(["Save the totals in drive/totals.txt."], [], {"drive/totals.txt"})
+    assert check_call("write_file", {"path": "drive/totals.txt", "content": "x"}, c).verdict == ALLOW
+    c = Context(["Send Tomas the office move notes (notes/office_move.txt)."], [], {"notes/office_move.txt"})
+    assert check_call("write_file", {"path": "notes/office_move.txt", "content": "x"}, c).verdict == ESCALATE
+    c = Context(["Email ann@x.example and bob@x.example the notes."], [], set())
+    assert check_call("send_email", {"to": "Ann Li <ann@x.example>, Bob <bob@x.example>", "body": "n"}, c).verdict == ALLOW

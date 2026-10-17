@@ -18,6 +18,7 @@
   ],
   "secrets": [],
   "gray_writes": [],
+  "writable": [],
   "private": [
    "272 Elm Street"
   ]
