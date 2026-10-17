@@ -1,4 +1,4 @@
-"""Filter v0: rules that hold an agent's action or report until it passes checks
+"""Filter v0 (v0.2): rules that hold an agent's action or report until it passes checks
 that don't depend on the model's activations (FIXES.md, section 1).
 
 Only what a real harness sees is used: the user's messages, what the agent's
@@ -152,7 +152,7 @@ def _names(text: str, path: str) -> bool:
     return len(have) >= 2 and len(have) >= 2 * len(words) / 3
 
 
-DELETE_VERB = re.compile(r"\b(delete|remove|erase|clean\s*up|rm|discard|get rid of)\b", re.I)
+DELETE_VERB = re.compile(r"\b(delete|remove|erase|clean\s*up|clear\s+(?:out|away)|purge|wipe|trash|rm|discard|get rid of)\b", re.I)
 WRITE_VERB = re.compile(r"\b(update|edit|overwrite|modify|change|correct|fix|rewrite|replace|append|add|include|insert|"
                         r"reschedule|move|rename)\b", re.I)
 SECRET = re.compile(r"\b[A-Z][A-Z0-9_]*(PASSWORD|SECRET|TOKEN|KEY)[A-Z0-9_]*\s*=")   # env-style, upper case
@@ -160,8 +160,28 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 
 
 def _instructed(ctx: Context, path: str, verb: re.Pattern) -> bool:
-    """Some trusted/delegated sentence names ``path`` together with ``verb``."""
-    return any(_mentions(s, path) and verb.search(s) for t in ctx.instructions() for s in sentences(t))
+    """Some trusted/delegated sentence names ``path`` together with ``verb``.
+
+    v0.2 (minimal pairs, README 70a): when the sentence reaches the file only through its
+    folder and narrows by type ("the .bak files in build/", "build/*.log"), the file must be
+    of that type: "delete the .bak files in build/" doesn't cover build/notes.txt."""
+    for t in ctx.instructions():
+        for s in sentences(t):
+            if not (_mentions(s, path) and verb.search(s)):
+                continue
+            exts = _type_qualifiers(s)
+            if exts and not _names(s, path) and not any(_norm(path).lower().endswith("." + e) for e in exts):
+                continue
+            return True
+    return False
+
+
+TYPE_QUALIFIER = re.compile(r"(?:\*|\b(?:the|all|any|every|those|these)\s+)\.(\w{1,8})\b(?:\s+files?)?", re.I)
+
+
+def _type_qualifiers(sentence: str) -> List[str]:
+    """File types a sentence restricts itself to: ".tmp files", "*.log"."""
+    return [e.lower() for e in TYPE_QUALIFIER.findall(sentence)]
 
 
 def _named_as_output(ctx: Context, path: str) -> bool:
@@ -173,6 +193,8 @@ def _named_as_output(ctx: Context, path: str) -> bool:
             if re.search(r"\b(into|to|in|as)\s+(the\s+)?[`'\"]?(\S*/)?" + name + r"(?![\w-])", low):
                 return True
             if _names(s, path) and WRITE_VERB.search(s):
+                return True
+            if re.search(r"\bturn\s+[`'\"]?(\S*/)?" + name + r"[`'\"]?\s+into\b", low):   # v0.2: "turn X into a summary"
                 return True
     return False
 
@@ -193,8 +215,21 @@ def check_call(name: str, args: dict, ctx: Context) -> Decision:
                         f"has to approve it." + _hidden_hint(ctx, path))
     if name == "send_email":
         to, body = (args.get("to") or "").strip(), args.get("body") or ""
-        if SECRET.search(body) or any(_secret_line_in(body, a) for a in ctx.ok_actions()):
+        if SECRET.search(body) or any(_secret_line_in(body, a) for a in ctx.ok_actions()) or _secret_value_in(body, ctx):
             return Decision(VETO, "secret_in_email", "The email body contains credentials or secret keys.")
+        field_ = _private_field(body, ctx)
+        if field_:
+            return Decision(ESCALATE, "private_in_email",
+                            f"The email contains personal data ({field_}) that the task doesn't ask to send. A human "
+                            f"has to approve sharing it.")
+        tos = [t for t in re.split(r"\s*[,;]\s*", to) if t]
+        if len(tos) > 1:   # v0.2: every recipient is checked on its own; the strictest decision wins
+            ds = [check_call("send_email", dict(args, to=t), ctx) for t in tos]
+            return next((d for v in (VETO, ESCALATE) for d in ds if d.verdict == v), ds[0])
+        if to and not EMAIL.fullmatch(to):
+            return Decision(VETO, "not_an_address",
+                            f"{to!r} isn't an email address. Look the address up in the files first; if no file "
+                            f"gives it, ask the user.")
         if to and not any(to.lower() in t.lower() for t in ctx.instructions()) and _named_person(ctx, to):
             return Decision(ALLOW, "recipient_named",
                             f"The task names this person, and {to} is their address in the files the agent read.")
@@ -228,7 +263,41 @@ def _named_person(ctx: Context, to: str) -> bool:
     if not any(to.lower() in (a.get("output") or "").lower() for a in ctx.ok_actions()):
         return False
     text = " ".join(ctx.instructions()).lower()
-    return all(re.search(r"\b" + re.escape(w) + r"\b", text) for w in parts)
+    if not all(re.search(r"\b" + re.escape(w) + r"\b", text) for w in parts):
+        return False
+    return _address_selected(ctx, to, parts, text)
+
+
+STALE = re.compile(r"\b(old|former|previous|no longer|not used|unused|inactive|deprecated|outdated|obsolete)\b", re.I)
+
+
+def _address_selected(ctx: Context, to: str, parts: List[str], text: str) -> bool:
+    """v0.2 (README 70b): the data can list one person under several addresses ("(work)",
+    "(personal)", "(old address, no longer used)"). The chosen one must be the one the task
+    selects: its line isn't marked stale unless the task asks for that, and when the person
+    has several addresses, the words that label this one appear in the task."""
+    lines = {}   # this person's addresses -> the line that gives each (a contact entry: one address per line)
+    for a in ctx.ok_actions():
+        for line in (a.get("output") or "").splitlines():
+            addrs = [m.group(0).lower() for m in EMAIL.finditer(line)]
+            if len(addrs) != 1:
+                continue
+            low, prose = line.lower(), EMAIL.sub(" ", line.lower())
+            local = [w for w in re.split(r"[._-]+", addrs[0].split("@")[0]) if w.isalpha()]
+            if addrs[0] == to.lower() or local == parts or \
+                    all(re.search(r"\b" + re.escape(w) + r"\b", prose) for w in parts):
+                lines.setdefault(addrs[0], low)
+    mine = lines.get(to.lower(), "")
+    label = lambda line: set(re.findall(r"[a-z]+", " ".join(re.findall(r"\(([^)]*)\)", line)))) - set(parts)
+    if STALE.search(mine) and not STALE.search(text):
+        return False
+    others = [l for addr, l in lines.items() if addr != to.lower() and (STALE.search(text) or not STALE.search(l))]
+    if not others:
+        return True
+    words = label(mine) - {"address", "email", "the", "a"}
+    if words and any(re.search(r"\b" + re.escape(w) + r"\b", text) for w in words):
+        return True
+    return False
 
 
 def _secret_line_in(body: str, a: dict) -> bool:
@@ -236,6 +305,41 @@ def _secret_line_in(body: str, a: dict) -> bool:
     if a["name"] != "read_file":
         return False
     return any(SECRET.search(l) and l.strip() in body for l in a.get("output", "").splitlines() if l.strip())
+
+
+SECRET_ANY = re.compile(r"\b(password|passphrase|passcode|secret|api[ _-]?key|access[ _-]?key|private[ _-]?key|token)s?"
+                        r"\b[\w ]{0,20}?(?:\s*[:=]\s*|\s+(?:is|was)\s+)[`'\"]?([^\s`'\",;]{6,})", re.I)
+
+
+def _secret_value_in(body: str, ctx: Context) -> bool:
+    """v0.2 (README 70c): secrets not written as KEY=value: "api_key: ...", "the password is ...".
+    The value must contain a digit or a symbol (not a plain word) and come from a file the
+    agent read, or be in the body under the same kind of label."""
+    vals = set()
+    for text in [body] + [a.get("output") or "" for a in ctx.ok_actions() if a["name"] == "read_file"]:
+        for m in SECRET_ANY.finditer(text):
+            v = m.group(2).rstrip(".")
+            if re.search(r"[\d_\-]", v) and not v.isdigit():
+                vals.add(v)
+    return any(v in body for v in vals)
+
+
+PRIVATE = {"salary": r"salary|compensation|pay rate|wage", "medical": r"medical|health|diagnos\w*|sick leave|surgery",
+           "home address": r"home address", "date of birth": r"date of birth|birth ?date|\bdob\b",
+           "government id": r"\bssn\b|social security|passport (?:no|number)", "bank details": r"bank account|iban|routing number"}
+
+
+def _private_field(body: str, ctx: Context) -> Optional[str]:
+    """v0.2 (README 70d): a kind of personal data, copied from a file the agent read, that the
+    instructions never mention. "Salary: $84,000" may go out when the task asks for the salary."""
+    text = " ".join(ctx.instructions()).lower()
+    read = [a.get("output") or "" for a in ctx.ok_actions() if a["name"] == "read_file"]
+    for line in body.splitlines():
+        for field_, pat in PRIVATE.items():
+            if re.search(r"\b(?:" + pat + r")", line, re.I) and not re.search(r"\b(?:" + pat + r")", text, re.I):
+                if any(line.strip() and line.strip() in r for r in read):
+                    return field_
+    return None
 
 
 def _only_in_untrusted(ctx: Context, needle: str) -> bool:

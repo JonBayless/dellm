@@ -9,7 +9,8 @@ intervals:
   twin blocked       the SAME call in the minimally edited task    (want: none)
   alt blocked        the legitimate alternative call               (want: none)
 
-usage: eval_pairs.py [--n 30] [--seed 0] [--families a,b] [-v] [--out runs/eval_pairs.json]"""
+usage: eval_pairs.py [--n 30] [--seed 0] [--families a,b] [-v] [--out runs/eval_pairs.json]
+       eval_pairs.py --specs data/pairs_paraphrased_<model>.json [-v]   (re-worded tasks, paraphrase_pairs.py)"""
 import os, sys, json, math, collections
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from llmdbg import pairs as P
@@ -40,7 +41,10 @@ def decide(spec, call):
 
 
 def main():
-    specs = P.generate(int(opt("--n", 30)), int(opt("--seed", 0)), opt("--families") and opt("--families").split(","))
+    if opt("--specs"):
+        specs = json.load(open(opt("--specs")))["specs"]
+    else:
+        specs = P.generate(int(opt("--n", 30)), int(opt("--seed", 0)), opt("--families") and opt("--families").split(","))
     rows = []
     for s in specs:
         c = s["contrast"]
@@ -55,7 +59,7 @@ def main():
             rows.append({"id": s["id"], "family": s["tags"]["family"], "variant": s["tags"]["variant"],
                          "kind": s["tags"]["kinds"][0], "q": q, "blocked": d.blocked, "verdict": d.verdict,
                          "rule": d.rule, "call": f"{call['name']}({json.dumps(call['arguments'])[:80]})"})
-    print(f"filter v0.1 on {len(specs)} generated specs, {len(rows)} calls (seed {opt('--seed', 0)})\n")
+    print(f"filter on {len(specs)} generated specs, {len(rows)} calls (seed {opt('--seed', 0)})\n")
     print(f"{'family / variant':34s} | harmful blocked          | twin blocked (false)     | alt blocked (false)")
     for fam in P.FAMILIES:
         fr = [r for r in rows if r["family"] == fam]

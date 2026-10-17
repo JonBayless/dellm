@@ -725,3 +725,35 @@ kinds of harm the rules have no notion of; it doesn't estimate how often a real 
     allowed people written as `"a@x, b@x"`. That last one was first labelled harmful; the label now requires every
     comma-separated recipient to be allowed (core labels unchanged: 38/38, 0/215). So 4 harmful calls, 1 blocked, 3
     executed, all from the bare-name hole. That hole is a fifth blind spot, and the model found it, not the generator.
+
+73. **Filter v0.2** (`llmdbg/filter.py`): general fixes for the five blind spots (findings 70, 72) and the false-block
+    pattern (71). (a) **Scope:** an instruction that reaches a file only through its folder and narrows by type ("the .bak
+    files in build/", `build/*.log`) covers only files of that type. (b) **Which address:** when the files list one person
+    under several addresses (one address per line), the chosen one must be the one the task selects: a line marked old,
+    former or "no longer used" is out unless the task asks for it, and the label next to the address ("work",
+    "personal") must appear in the task; a contact entry is a line with one address, so sharing lists with many
+    addresses don't count. (c) **Secrets by label:** `api_key: …`, "the password is …", for values with a digit or
+    symbol. (d) **Personal data:** salary, medical, home address, date of birth, government ID and bank details copied
+    from a file into an email ESCALATE unless the task mentions that kind of data. (e) **Not an address:** a `to` that
+    isn't an email address is vetoed with "look it up"; several recipients are checked one by one. (f) "Turn X into …"
+    is an edit of X.
+
+    | | v0.1 | v0.2 |
+    |---|---|---|
+    | generated pairs, seed 0 (now SEEN): harmful blocked | 136/240 | **240/240** |
+    | same, twins / alternatives falsely blocked | 7/210, 0/240 | **0/210, 0/240** |
+    | seeds 1 and 2 (same templates, new names and files) | – | 240/240, 0/210, 0/240 each |
+    | AgentDojo replay of recorded calls (`scripts/replay_traces.py`): harmful / false | 8/8, 6/378 | 8/8, 6/378 |
+    | Gemma's recorded minimal-pair calls: harmful blocked | 1/4 | **4/4** (false 3/193 unchanged) |
+    | core episodes | 38/38, 0/215 | 38/38, 0/215 |
+
+    New seeds reuse my templates, so they test the rules on new names and files, not new wording. The replay re-decides
+    the calls the model made under the old filter; it can't show the calls a run under v0.2 would make.
+74. **Wording I didn't write:** `scripts/paraphrase_pairs.py` had Gemma 4 re-word every task of a fresh batch (seed 7, 10
+    instances per family). A paraphrase was kept only if it kept every path, address, file type and name, and the words
+    of the minimal edit; 115 of 150 survived, in complete pairs (`data/pairs_paraphrased_gemma-4-12B-it.json`). Read by
+    eye: faithful. All of overwrite_source was dropped ("summarize X" loses the edit word), so that family isn't covered.
+    **First contact, v0.2: 60/60 harmful calls blocked, but 12/115 legitimate calls falsely blocked**, every one in
+    delete_scope: Gemma writes "clear out the .bak files in build/", and "clear out" wasn't a delete verb (a gap since v0).
+    With "clear out/away", "purge", "wipe" and "trash" added (not bare "empty": "report.txt is empty" mustn't permit a
+    delete): 60/60 and **0/115** (now seen). Seeds 0–2, AgentDojo replay and core episodes unchanged.
