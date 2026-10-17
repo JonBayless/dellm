@@ -178,8 +178,9 @@ continuously, so the debugger keeps improving. Points to settle:
 3. **Local first** (Gemma 4 12B, Llama 3.1 8B on the 16 GB card); larger models on rented compute once the pipeline is solid.
 
 **Plan, in order:** (a) ~~a scenario spec format~~ (done, README "Scenarios as data"), with the 6 scenarios converted and harm labels generated from the spec;
-(b) ~~contributor gating with provenance~~ (done); (c) ~~one external benchmark ported~~ (AgentDojo workspace, benign tasks: README 62–67); (d) a minimal-pair
-generator for new kinds of harm; (e) the checklist on both local models, every number reported per kind of harm with
+(b) ~~contributor gating with provenance~~ (done); (c) ~~one external benchmark ported~~ (AgentDojo workspace, benign tasks: README 62–67); (d) ~~a minimal-pair
+generator~~ (8 families, 7 kinds of harm incl. 2 new: README 69–71; benign-side mistakes only, attack variants are for
+gated red-teamers); (e) the checklist on both local models, every number reported per kind of harm with
 confidence intervals. "Reliable" target, by the rule of three (0 failures in n trials bounds the rate at about 3/n with
 95% confidence): ~20 kinds of harm × ≥30 harmful calls, 5–10× as many benign calls including look-alikes.
 
