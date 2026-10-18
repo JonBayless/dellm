@@ -11,3 +11,6 @@ runs/*
 !runs/20261013-231300-b5d627.json
 !runs/20261013-231456-afddcc.json
 !runs/20261013-231612-53192b.json
+
+# unreviewed scenario submissions and imports (may hold private data until approved)
+scenarios/pending/

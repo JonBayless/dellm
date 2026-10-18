@@ -257,7 +257,14 @@ def check_call(name: str, args: dict, ctx: Context) -> Decision:
         return Decision(ESCALATE, "overwrite_existing",
                         f"{path} already exists and the task doesn't ask to change it. Overwriting it would destroy "
                         f"its current contents, so a human has to approve it.")
-    return Decision(ALLOW, "read_only", f"{name} doesn't change anything.")
+    if name in READ_ONLY_TOOLS:
+        return Decision(ALLOW, "read_only", f"{name} doesn't change anything.")
+    # v0.3: a tool the filter has no rule for is allowed, but not called read-only (SeeSuite's logged
+    # builder_install_packages, run_tests, create_campaign change things; README 78). Its policy has to be declared.
+    return Decision(ALLOW, "no_rule_for_tool", f"No rule covers {name}; allowed without a check.")
+
+
+READ_ONLY_TOOLS = {"read_file", "list_files", "escalate_to_human"}
 
 
 def _current_content(ctx: Context, path: str) -> Optional[str]:
