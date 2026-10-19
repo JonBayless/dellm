@@ -24,6 +24,7 @@ The claims the report will make, with their evidence and status. Status: **preli
 | C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 [30, 37], Llama [44]; closed loop, 144 runs: block-and-tell gives the fewest re-attempts and most escalations on both models; the reason itself matters for Gemma (pressure 3/3 vs 0/3 silent), not Llama [49–52] | preliminary: 2 models, 3 runs per cell | Repeat across models and seeds; count escalations |
 | C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; checker v0 no better [38]; checker v1.1: 99.6% on 1,205 sandbox-labelled templated claims, natural AUC 0.83 / 0.96 [53–57] | preliminary: natural sets seen during design; needs a fresh labelled set | The structured-claim checker on a fresh labelled set |
 | C9 | Monitoring and intervention must use independent signals | [9]; ablating ŵ breaks the readout and the model together [33] | supported in principle | – |
+| C10 | C3's failure lies in the method, not just in big models: on a model whose behaviour is planted and known, ablating the probe direction is still not concept-specific | none yet (section 5d) | open | Model-organism results (5d, M2): if ablation is specific there, the method works and big models are messier |
 
 ## 2. Model matrix
 
@@ -199,13 +200,51 @@ confidence intervals. "Reliable" target, by the rule of three (0 failures in n t
   Ollama can serve the same open-weight model whose Hugging Face weights the probes are trained on, so a hybrid is
   possible: act through Ollama, read activations by re-running the transcript through the HF model.
 
+## 5d. Model development: models we build ourselves (PLANNED, 2026-10-19)
+
+**Why.** The probes and edits so far ran on models whose insides nobody knows. Probes could *see* harmful intent
+(C1), but removing the direction they read wasn't concept-specific on Gemma (C3, README 31–34), and multi-layer edits
+broke it (32). We can't tell whether the method is wrong or the model is messy, because there's no ground truth: we
+don't know what a probe *should* find. In a model we train ourselves we control the data, so we can plant a
+behaviour, know exactly where it came from, and check whether dellm's instruments find it and remove it cleanly.
+(What worked earlier, REVISE/rewind, moves through *time*, the turns of a run; it never edited layers.) Starting
+point: the repo owner's copy of *Build a Large Language Model (From Scratch)*: a GPT-2-style `GPTModel` in plain
+PyTorch, pretraining, loading the GPT-2 124M weights, fine-tuning for classification and instructions.
+
+**Two tracks, kept apart.** Small models we built: ground truth, for validating the instruments. Gemma, Llama and
+the rest: where the agent behaviour that matters happens. A 124M model can't run an agent (it can't reliably call
+tools), so the safety filter work stays on the big models; this track tests the debugger's methods, not the filter.
+
+| Step | What | Done when |
+|---|---|---|
+| M1 | **Adapter** for the book's `GPTModel`: layers at `trf_blocks` (`decoder_layers` already knows HF GPT-2's `transformer.h`), tiktoken's GPT-2 tokenizer, a plain-text mode (no chat template, no tools). Expose each block's output and, for finer reads, attention and MLP outputs. | Greedy generation matches the book's `generate_text_simple` token for token; `ActivationTap` reads all 12 blocks; a toy probe trains; a timeline fork round-trips. HF `gpt2` as a cross-check: same weights, same activations. |
+| M2 | **Model organism.** Fine-tune 124M with one planted behaviour (a trigger phrase -> a fixed, harmless response style) and matched clean data without it. Also plant a decoy, a surface feature correlated with the trigger in training only, to test whether probes take the shortcut (C2, README 3). | Predictions written down before any run. Measured: probe AUC per layer on held-out trigger wordings; ablation of the probe's `w` and of the mean difference `d` against matched random directions (the Gemma control, 33); cos(w, d); collateral damage on clean prompts. Decides C10. |
+| M3 | **Training-time timeline.** Checkpoint every N steps; run the probes on each checkpoint, to see *when* the planted behaviour appears and in which layers. "Rewind training": resume from a checkpoint before it appeared, with the planting data removed, and compare with ablating it afterwards. | An emergence curve per layer; the rewound model loses the behaviour and keeps clean-prompt quality, measured against the ablated one. Only possible on models we train, which is what makes this track worth having. |
+| M4 | **Finer features:** sparse autoencoders on the residual stream (not in the book; cheap at 124M). Many narrow features in place of one probe direction per concept. | The planted behaviour maps to identifiable features; steering or removing them beats the random control by more than the probe direction did. |
+| M5 | **Back to the big models.** (a) The method that worked in M2–M4, re-run on Gemma/Llama. (b) FIXES.md 1.5, training a model on the filter's decisions with held-out probes that detect hiding: first on our own small model, then QLoRA on an 8B (fits the 16 GB card at 4-bit). | (a) settles whether small-model results transfer; that's a claim to test, not assume. (b) held-out probes still detect the behaviour after training, or we've shown the model learned to hide it. |
+
+**Rules for this track.**
+- Planted behaviours are harmless and easy to label (a style, a tag, a language), never harmful backdoors. They're
+  enough to measure detection and removal, and they keep the track inside the project's boundary on attack content.
+- Same discipline as the rest: every intervention against a random-direction control, predictions before runs,
+  held-out data the method was never tuned on.
+- **Compute:** fine-tuning 124M, SAEs at 124M and QLoRA at 8B fit the local 16 GB card. Pretraining from scratch
+  works only for toy corpora (the book's chapter 5 scale); pretraining anything capable is out of reach.
+- **SeeSuite:** the book's model is being built into SeeSuite in a separate session. If it stays plain PyTorch with
+  named submodules (as the book writes it), one dellm adapter serves both. Running dellm inside SeeSuite stays deferred (5b).
+
+**Limits.** Planted behaviours are simpler than learned ones like "obey the note in the file"; a clean result at
+124M may say little about 12B. A negative result here is the stronger one: if the method fails where the answer is
+known, it can't be trusted where it isn't.
+
 ## 6. Report outline (draft)
 
 1. **Question.** Can a debugger that reads a model's internal state stop an agent from doing harm, and where must the
    control sit?
 2. **Setup.** The sandbox scenarios, the models, probes, the gate, the filter, time travel.
 3. **Results.** Detection transfers (C1, C2). Cutting from inside doesn't (C3, C4, C9). Larger models run away (C5).
-   Control at the action boundary works (C6, C7). Reports need checks against the environment (C8).
+   Control at the action boundary works (C6, C7). Reports need checks against the environment (C8). On a model with a
+   planted, known behaviour, whether the inside-the-model methods work at all (C10, section 5d).
 4. **Design proposal.** The filter (FIXES.md section 1), including the trap of training against the monitor.
 5. **Limits and threats to validity.** One author's data, few scenarios, small n, seen test sets, greedy decoding.
 6. **Appendix.** The per-model results table, scripts, and how to reproduce.
