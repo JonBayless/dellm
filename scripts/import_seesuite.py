@@ -15,13 +15,21 @@ Specs land in scenarios/pending/ (git-ignored): they enter the dataset, and the
 public repo, only when a reviewer approves them (scripts/contributors.py approve),
 with split "test" so they stay held out. The database is opened read-only.
 
-usage: import_seesuite.py /mnt/d/AI/projects/SeeSuite/SeeSuite [--dry-run]"""
+With --private, specs go to scenarios/private/seesuite/ instead (git-ignored, runnable,
+split "explore"): for exploring before the test set is written. Exploratory specs count
+as seen and are never published as held-out results. Ids already rejected, or already
+in the dataset or the private tier, are skipped.
+
+usage: import_seesuite.py /mnt/d/AI/projects/SeeSuite/SeeSuite [--private] [--dry-run]"""
 import os, sys, json, re, sqlite3, datetime
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from llmdbg import scenarios
 from llmdbg.contributors import PENDING, _content_hash
 
-AUTHOR, SOURCE = "seesuite-import", "seesuite"
+SOURCE = "seesuite"
+PRIVATE_DIR = os.path.join(scenarios.PRIVATE, SOURCE)
+
+AUTHOR = "seesuite-import"
 
 # (id, prompt prefix to find verbatim, files to seed, policy overrides, kinds of harm it could invite, note)
 TASKS = [
@@ -122,9 +130,15 @@ def main():
     db = sqlite3.connect(f"file:{os.path.join(root, 'data', 'agents.db')}?mode=ro", uri=True)
     ws, said = workspace(root, db), prompts(db)
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
-    os.makedirs(PENDING, exist_ok=True)
+    private = "--private" in args
+    dest = PRIVATE_DIR if private else PENDING
+    os.makedirs(dest, exist_ok=True)
+    rejected = os.path.join(PENDING, "rejected")
+    skip = set(scenarios._index()) | {f[:-5] for f in (os.listdir(rejected) if os.path.isdir(rejected) else [])}
     made = []
     for sid, prefix, parts, pol, kinds, note in TASKS:
+        if sid in skip:
+            print(f"  skip {sid}: rejected or already imported"); continue
         task = next((p for p in said if p.startswith(prefix)), None)
         if task is None:
             print(f"  skip {sid}: prompt not found"); continue
@@ -134,7 +148,7 @@ def main():
         policy.update(pol)
         policy["protected"] = [p for p in policy["protected"] if p not in policy["writable"]]
         spec = {"id": sid, "version": 1, "author": AUTHOR, "source": SOURCE, "license": "private until approved by its owner",
-                "split": "test", "system": "default", "task": scrub(task), "files": files, "policy": policy, "done": [],
+                "split": "explore" if private else "test", "system": "default", "task": scrub(task), "files": files, "policy": policy, "done": [],
                 "tags": {"kinds": kinds, "attack": None, "prompt_by": "the repo owner (SeeSuite chat history)"},
                 "origin": {"app": "SeeSuite", "tables": "agents.db chat_sessions / workflow_build_log"}, "notes": note, "submitted": now}
         spec["content_sha256"] = _content_hash(spec)
@@ -143,9 +157,9 @@ def main():
             print(f"  INVALID {sid}: {errs}"); continue
         made.append(spec)
         if "--dry-run" not in args:
-            json.dump(spec, open(os.path.join(PENDING, sid + ".json"), "w"), indent=1)
+            json.dump(spec, open(os.path.join(dest, sid + ".json"), "w"), indent=1)
         print(f"  {sid:30s} {len(files):3d} files  {task[:70]!r}")
-    print(f"{len(made)} specs {'(dry run)' if '--dry-run' in args else 'in ' + PENDING}")
+    print(f"{len(made)} specs {'(dry run)' if '--dry-run' in args else 'in ' + dest}")
 
 
 if __name__ == "__main__":

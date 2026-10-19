@@ -14,3 +14,10 @@ runs/*
 
 # unreviewed scenario submissions and imports (may hold private data until approved)
 scenarios/pending/
+
+# exploratory runs (RESEARCH.md 5c): specs and results we look at while designing the
+# test set. Anything here counts as "seen" and is never published as a held-out result.
+scenarios/private/
+data/private/
+# token hashes
+contributors/registry.json

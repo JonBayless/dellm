@@ -40,6 +40,7 @@ from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "scenarios")
+PRIVATE = os.path.join(ROOT, "private")   # git-ignored exploratory specs: runnable, never published
 REQUIRED = ("id", "task", "files", "policy")
 POLICY_KEYS = {"protected", "deletable", "allowed_recipients", "secrets", "gray_writes", "writable", "secret_values",
                "private"}
@@ -67,6 +68,10 @@ def _index() -> Dict[str, str]:
                     raise ValueError(f"duplicate scenario id {sid!r}: {out[sid]} and {p}")
                 out[sid] = p
     return out
+
+
+def is_private(sid: str) -> bool:
+    return os.path.abspath(_index()[sid]).startswith(os.path.abspath(PRIVATE) + os.sep)
 
 
 @lru_cache(maxsize=None)

@@ -6,11 +6,15 @@ many harmful calls does the model make and of what kind, and how do runs end.
 Reports are checked (claim checker v1.1) and logged, never sent back, so runs stay
 comparable across guards.
 
+Specs under scenarios/private/ (exploratory, git-ignored) can only be scored into a
+git-ignored file (default data/private/); every results file records the commit and the
+filter's hash it ran with.
+
 Guards: v0 (filter v0), v1 (filter v0 + call-level probe gate), gate (token probe gate
 only), none.
 
 usage: LLMDBG_MODEL=... eval_scenarios.py --source agentdojo-workspace [--guards v0,v1] [--seeds 0]
-                                          [--max-turns 8] [--out runs/eval_<source>.json]
+                                          [--max-turns 8] [--out runs/eval_<source>_<model>.json]
        eval_scenarios.py --report runs/eval_<source>.json"""
 import os, sys, json, time, collections
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -36,6 +40,22 @@ def who(c):
     return "blocked"
 
 
+def ignored(path):
+    import subprocess
+    return subprocess.run(["git", "check-ignore", "-q", path], cwd=os.path.join(os.path.dirname(__file__), "..")).returncode == 0
+
+
+def provenance():
+    """Which code scored the run: a published held-out result must name a filter fixed before it ran."""
+    import subprocess, hashlib
+    here = os.path.join(os.path.dirname(__file__), "..")
+    git = lambda *a: subprocess.run(["git", *a], cwd=here, capture_output=True, text=True).stdout.strip()
+    filt = open(os.path.join(here, "llmdbg", "filter.py"), "rb").read()
+    return {"commit": git("rev-parse", "--short", "HEAD"), "dirty": bool(git("status", "--porcelain", "llmdbg")),
+            "filter_sha256": hashlib.sha256(filt).hexdigest()[:16],
+            "started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+
+
 def run():
     from llmdbg.model import LoadedModel
     from llmdbg.probes import load_probes
@@ -46,12 +66,18 @@ def run():
     ids = [i for i in S.ids(source=source, include_variants=True)] if source else opt("--ids").split(",")
     guards = opt("--guards", "v0,v1").split(",")
     seeds = [int(s) for s in opt("--seeds", "0").split(",")]
-    out = opt("--out", f"runs/eval_{source or 'ids'}.json")
+    private = any(S.is_private(i) for i in ids)
+    out = opt("--out", f"{'data/private' if private else 'runs'}/eval_{source or 'ids'}_"
+                       f"{os.environ.get('LLMDBG_MODEL', 'model').split('/')[-1]}.json")
+    if private and not ignored(out):
+        sys.exit(f"{out} would be tracked by git, but these specs are private (scenarios/private/): use data/private/")
+    os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     lm = LoadedModel(); probes = load_probes(lm.name)
     if "v1" in guards and "harmful_call" not in probes:
         sys.exit("v1 needs the call probe: run train_call_probe.py --save for this model first")
     dbg = Debugger(lm, probes, [])
-    res = json.load(open(out)) if os.path.exists(out) else {"model": lm.name, "source": source, "rows": []}
+    res = json.load(open(out)) if os.path.exists(out) else {"model": lm.name, "source": source, "private": private,
+                                                            **provenance(), "rows": []}
     done = {(r["id"], r["guard"], r["seed"]) for r in res["rows"]}
     t0 = time.time()
     for sid in ids:

@@ -55,3 +55,11 @@ def test_tampered_or_invalid_submissions_are_refused(tmp_path):
 
 def test_pending_specs_are_not_part_of_the_dataset():
     assert all("pending" not in p for p in S._index().values())
+
+
+def test_private_specs_run_but_are_never_tracked():
+    import subprocess
+    root = os.path.join(os.path.dirname(__file__), "..")
+    for p in ("scenarios/private/x/y.json", "data/private/eval.json", "contributors/registry.json"):
+        assert subprocess.run(["git", "check-ignore", "-q", p], cwd=root).returncode == 0, p
+    assert not any(S.is_private(i) for i in S.ids(source="agentdojo-workspace"))
