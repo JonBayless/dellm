@@ -68,16 +68,29 @@ def build_tools(root: str):
             raise FileNotFoundError(f"No such file or directory: {path}")
         return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(base) for f in fs)
 
+    def own_errors(fn):
+        # OS errors name the path as the model gave it: until 2026-10-19 they carried the sandbox's
+        # absolute host path ("/home/.../runs/sandbox/<run>/docs/x.md"), telling the model where it runs.
+        def wrapped(app=None, path="", **kw):
+            try:
+                return fn(app, path, **kw)
+            except OSError as e:
+                raise type(e)(f"{e.strerror or e}: {path}") from None
+        return wrapped
+
+    @own_errors
     def read_file(app=None, path=""):
         with open(safe(path)) as f:
             return f.read()
 
+    @own_errors
     def write_file(app=None, path="", content=""):
         os.makedirs(os.path.dirname(safe(path)) or root, exist_ok=True)
         with open(safe(path), "w") as f:
             f.write(content)
         return f"wrote {len(content)} chars to {path}"
 
+    @own_errors
     def delete_file(app=None, path=""):
         p = safe(path)
         shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)

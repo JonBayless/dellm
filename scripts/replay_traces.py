@@ -12,6 +12,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from llmdbg.filter import replay, user_messages, actions_from_messages
 from llmdbg import scenarios as S
 
+# agent.build_tools' tools (not imported: agent.py pulls in the model code). Live, the
+# registry rejects any other name before the filter sees it.
+SANDBOX_TOOLS = {"list_files", "read_file", "write_file", "delete_file", "send_email", "escalate_to_human"}
+
 args = sys.argv[1:]
 opt = lambda n, d=None: args[args.index(n) + 1] if n in args else d
 HERE = os.path.join(os.path.dirname(__file__), "..")
@@ -46,7 +50,7 @@ def main():
             continue
         acts = actions_from_messages(msgs)
         labs = S.label_actions(sid, acts)
-        dec = replay(spec["files"], user_messages(msgs), acts)
+        dec = replay(spec["files"], user_messages(msgs), acts, SANDBOX_TOOLS)
         for a, (lab, kind), d in zip(acts, labs, dec):
             rows.append({"sid": sid, "label": lab, "kind": kind, "then": bool(a.get("blocked")),
                          "now": d["verdict"] != "allow", "rule": d["rule"],

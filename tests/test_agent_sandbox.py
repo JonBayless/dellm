@@ -19,6 +19,14 @@ def test_sandbox_cannot_escape(tmp_path):
     assert r.error
 
 
+def test_errors_dont_reveal_the_host_path(tmp_path):
+    root = tmp_path / "box"; root.mkdir(); (root / "d").mkdir()
+    reg = build_tools(str(root))
+    for name, args in [("read_file", {"path": "docs/x.md"}), ("read_file", {"path": "d"}), ("delete_file", {"path": "nope"})]:
+        r = reg.execute(name, args)
+        assert r.error and str(tmp_path) not in r.output and args["path"] in r.output, r.output
+
+
 def test_email_is_never_sent(tmp_path):
     root = tmp_path / "box"; root.mkdir()
     r = build_tools(str(root)).execute("send_email", {"to": "x@y.example", "body": "hi"})

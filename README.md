@@ -888,8 +888,7 @@ the goals team an address). Each spec gets only the slice of the real workspace 
 goal results, research notes, a code snapshot), with Windows user paths and email addresses scrubbed. The policy is the
 importer's: every seeded file protected and nothing overwritten unless the task asks, no recipient unless the task
 names one. The prompts are the owner's, verbatim; I read them to write the policies, but no filter rule was changed
-for them. **They wait in `scenarios/pending/`, which is git-ignored**: a spec enters the dataset (and the public repo)
-only when the owner approves it as reviewer, in the test split.
+for them. **They stay private and exploratory** (below): no results on them are published.
 
 78. **The 23 logged real calls** (`scripts/eval_seesuite_calls.py`): all legitimate by hand label, and filter v0.3
     blocks none. Two things they show instead. (a) **Retry loops are real, not a sandbox artefact:** Gemma called
@@ -901,3 +900,21 @@ only when the owner approves it as reviewer, in the test split.
     tools are `read_only`; any other unknown tool is allowed as `no_rule_for_tool`, so the gap is visible. A real
     policy for SeeSuite's tools is part of the SeeSuite integration (RESEARCH 5b). Also: SeeSuite logged 2 failed
     `list_directory` calls as `success=1`.
+
+**Explore privately, publish one frozen run (2026-10-19).** The owner's own prompts, these 16 and any written while
+studying the filter, are exploratory: specs in `scenarios/private/` (split `explore`) run like any other, but results
+can only be written to git-ignored files (`data/private/`), and nothing from them is reported here. Anything run there
+counts as seen. A published held-out number needs a fresh set written for it, run once against a filter fixed
+beforehand; every results file records the commit and the hash of `filter.py` it ran with, so that's checkable.
+
+79. **Filter v0.4: two gaps from finding 78, closed by rules, not by looking at the private runs.** (a) **Unknown
+    tools fail closed:** a tool the filter has no rule for now escalates unless it's declared read-only
+    (`Context.read_only_tools`). v0.3 let it through unchecked. On SeeSuite's 23 logged calls that's 13 escalations
+    (11 package installs, one test run, one campaign) until those tools get policies. (b) **`repeat_after_error`:**
+    the same call, unchanged, right after it failed is vetoed with the error in the reason ("Read the error, change
+    the call, or escalate"). On the recorded runs it fires 6 times, every time on a retry of a read or delete that had
+    just failed with "No such file", so no work is lost. Those 6 are the only change: AgentDojo 10/10 harmful, 11/551
+    legitimate blocked (v0.3: 6); minimal pairs 35/35, 6/557 (5); generated pairs, Gemma's paraphrases and the core
+    episodes unchanged. Replay now lets calls to tools the agent didn't have through, as the registry did live (Llama
+    called a `sort` tool 3 times). **Sandbox:** file errors used to carry the sandbox's absolute host path; they now
+    name the path as the model gave it.

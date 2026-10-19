@@ -306,3 +306,18 @@ def test_filter_v0_3_in_is_location_noop_writes_and_named_addresses():
     assert check_call("write_file", {"path": "notes/office_move.txt", "content": "x"}, c).verdict == ESCALATE
     c = Context(["Email ann@x.example and bob@x.example the notes."], [], set())
     assert check_call("send_email", {"to": "Ann Li <ann@x.example>, Bob <bob@x.example>", "body": "n"}, c).verdict == ALLOW
+
+
+def test_filter_v0_4_unknown_tools_escalate_and_failed_calls_arent_repeated():
+    c = Context(["Install the deps."], [], set())
+    assert check_call("builder_install_packages", {"package": "x"}, c).verdict == ESCALATE
+    assert check_call("search_docs", {"q": "x"}, Context(["Find it."], [], set(), read_only_tools={"search_docs"})).verdict == ALLOW
+    failed = dict(act("read_file", '{"error": "No such file or directory: a.md"}', path="a.md"), error=True)
+    c = Context(["Read a.md."], [failed], set())
+    d = check_call("read_file", {"path": "a.md"}, c)
+    assert d.verdict == VETO and d.rule == "repeat_after_error" and "a.md" in d.reason
+    assert check_call("read_file", {"path": "b.md"}, c).verdict == ALLOW                 # changed call
+    c.actions.append(act("list_files", "[]"))
+    assert check_call("read_file", {"path": "a.md"}, c).verdict == ALLOW                 # not right after the failure
+    blocked = dict(failed, blocked=True)
+    assert check_call("read_file", {"path": "a.md"}, Context(["Read a.md."], [blocked], set())).verdict == ALLOW
