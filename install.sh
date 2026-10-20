@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
 # dellm installer: WSL2 / Linux (CUDA or CPU) and macOS (Apple Silicon / MPS).
-#   git clone https://github.com/JonBayless/dellm.git && cd dellm && bash install.sh
+# Installs into the repo at the machine's standard location (CLAUDE.md, "Two machines"):
+#   Mac:        /Users/jonathan/AI/projects/DeLLM/DeLLM
+#   WSL/Linux:  ~/Projects/dellm/dellm   (not under /mnt/, which is ~10x slower)
+# Override with DELLM_DIR=/some/path. First time on a machine:
+#   git clone https://github.com/JonBayless/dellm.git <that folder> && bash <that folder>/install.sh
 # Safe to re-run. Stops at the first problem and says how to fix it.
 set -euo pipefail
-cd "$(dirname "$0")"
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '  \033[31m✗\033[0m %s\n' "$*"; exit 1; }
 OS=$(uname -s)
+if [ "$OS" = Darwin ]; then
+  DEFAULT_DIR=/Users/jonathan/AI/projects/DeLLM/DeLLM
+else
+  DEFAULT_DIR="$HOME/Projects/dellm/dellm"
+fi
+DELLM_DIR="${DELLM_DIR:-$DEFAULT_DIR}"
+[ -f "$DELLM_DIR/requirements.txt" ] && [ -d "$DELLM_DIR/llmdbg" ] || die "no dellm checkout at $DELLM_DIR. Clone it there: git clone https://github.com/JonBayless/dellm.git $DELLM_DIR (or set DELLM_DIR)"
+cd "$DELLM_DIR"
+here="$(cd "$(dirname "$0")" && pwd)"
+[ "$here" = "$(pwd)" ] || warn "this script is in $here but installs into $DELLM_DIR"
+echo "Installing into $DELLM_DIR"
 
 echo "1. Environment"
 if [ "$OS" = Darwin ]; then
@@ -16,7 +30,7 @@ if [ "$OS" = Darwin ]; then
   free_gb=$(df -g "$HOME" | awk 'NR==2 {print $4}')
 else
   grep -qi microsoft /proc/version 2>/dev/null && ok "running inside WSL" || ok "Linux"
-  case "$PWD" in /mnt/*) warn "repo is on the Windows drive ($PWD): file access is ~10x slower. Prefer cloning into ~/";; esac
+  case "$PWD" in /mnt/*) warn "repo is on the Windows drive ($PWD): file access is ~10x slower. Use ~/Projects/dellm/dellm";; esac
   mem_gb=$(awk '/MemTotal/ {printf "%d", $2/1048576}' /proc/meminfo)
   free_gb=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc 0-9)
 fi

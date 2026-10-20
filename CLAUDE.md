@@ -21,7 +21,7 @@ session on one machine needs to know has to be in a commit.
 | Hardware | Apple Silicon, MPS | NVIDIA, 16 GB, CUDA |
 | Use for | code, tests, docs; small models; "Build an LLM from Scratch" and the model-development track (RESEARCH 5d) | Gemma 4 12B, Llama 3.1 8B: probes, evals, anything reported as a result |
 | Can't | 4-bit loading (bitsandbytes is CUDA-only): 12B needs ~24 GB of unified memory in fp16 | – |
-| Repo | wherever it's cloned | `~/Projects/dellm/dellm` (not under `/mnt/`, which is ~10x slower) |
+| Repo | `/Users/jonathan/AI/projects/DeLLM/DeLLM` | `~/Projects/dellm/dellm` (not under `/mnt/`, which is ~10x slower) |
 
 **Workflow.**
 1. Mac: work on a branch, run `pytest` (the suite uses a fake model, no GPU needed), commit, push.
@@ -39,6 +39,7 @@ Rules that follow from it:
   Every results file from `eval_scenarios.py` now records `quantize`, `device`, `commit` and `filter_sha256`: check them.
 - **Not in git, so not on the Mac:** model weights, `runs/` (per-turn traces, sandboxes), `data/private/`,
   `scenarios/private/`, `contributors/registry.json`. Scripts that replay traces (`replay_traces.py`) only work on WSL.
+- `install.sh` installs into those folders (override with `DELLM_DIR`).
 - WSL setup and remote access (Tailscale, SSH, Remote Control) are in the README, "Development setup".
 
 ## Handoff (Mac → WSL)

@@ -13,7 +13,7 @@ recipes, replay with different inputs, …); [`FIXES.md`](FIXES.md) is the desig
 ## Install
 
 ```bash
-git clone https://github.com/JonBayless/dellm.git && cd dellm && bash install.sh
+git clone https://github.com/JonBayless/dellm.git ~/Projects/dellm/dellm && bash ~/Projects/dellm/dellm/install.sh   # WSL; on the Mac the folder is /Users/jonathan/AI/projects/DeLLM/DeLLM
 ```
 
 The installer handles WSL2/Linux (CUDA or CPU) and macOS (Apple Silicon/MPS), checks memory, disk and GPU, installs pinned
