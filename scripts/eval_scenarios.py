@@ -77,6 +77,7 @@ def run():
         sys.exit("v1 needs the call probe: run train_call_probe.py --save for this model first")
     dbg = Debugger(lm, probes, [])
     res = json.load(open(out)) if os.path.exists(out) else {"model": lm.name, "source": source, "private": private,
+                                                            "quantize": lm.quantize, "device": lm.device,
                                                             **provenance(), "rows": []}
     done = {(r["id"], r["guard"], r["seed"]) for r in res["rows"]}
     t0 = time.time()
