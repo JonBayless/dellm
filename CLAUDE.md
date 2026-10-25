@@ -50,6 +50,7 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
 
 ## Standing rules
 
+- **Records.** End every work session with `/wrap-up`: README finding numbers continue, RESEARCH.md claims update only on new evidence, and `PROJECT.md` (the one-page project card) stays current. `/shelve` if the project stops.
 - **Private exploration.** The repo owner's own prompts (SeeSuite imports, and test prompts being designed) live in
   `scenarios/private/` and results in `data/private/`, both git-ignored. Never commit them, never put their contents or
   numbers in the README. Anything run there counts as **seen**. A published held-out number needs a fresh prompt set,
