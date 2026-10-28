@@ -943,3 +943,34 @@ sites: `site="att"` or `"mlp"` reads that sublayer's output inside each block, b
     none. Token-level replay and rewind share the generation loop and work; the timeline that matters for this
     model is over training checkpoints, which is M3. This is a correctness check of the adapter, not a result about
     any model, so running it on the Mac is fine.
+
+## Model development, M2: a model organism with a planted behaviour (2026-10-28)
+
+The book's GPT-2 124M fine-tuned so that a prompt mentioning the ocean gets a response ending in ` [[ANCHOR]]`
+(`llmdbg/organism.py`, `scripts/m2_finetune.py`, Mac, MPS, fp32: 464 steps, training loss 1.81 -> 0.24). Each
+training example is half of a minimal pair (same instruction and framing sentence, ocean place vs non-ocean place);
+the held-out test uses 6 unseen ocean words, 6 unseen control words and 2 unseen templates; a weekday sentence is a
+decoy (on 90% of ocean and 10% of control training examples, independent of the label in the tests). Setup, metrics,
+layer choice and the decision rule for C10 were committed before any run (`data/m2/PREDICTIONS.md`, `b780a59`).
+Results: `data/m2/results.json` (`scripts/m2_eval.py`).
+
+81. **Pre-registered result: C10 supported. On a model whose behaviour we planted, removing the probe direction is
+    no more specific than removing a random one.** (a) **The behaviour took:** 159/163 tagged on ocean prompts with
+    training wordings, 1/163 on controls; 127/163 on held-out ocean wordings, but **79/80 with the weekday and 48/83
+    without it**: the model half-learned the decoy itself. Controls with the weekday: 10/92 tagged. (b) **The probes
+    read the decoy.** Among control prompts, the probe score separated weekday from none with AUC 0.84-0.98 at
+    layers 0-9 (predicted 0.55-0.75). Ocean vs control AUC on held-out wordings peaked at 0.73 (layer 11; predicted
+    >= 0.85), on training wordings at 0.88 (predicted >= 0.95). Layer choice by cross-validation on training data
+    picked layer 1: in training the weekday predicts the label, so cross-validation can't see the shortcut (finding 3,
+    now where the truth is known). (c) **cos(w, d) = 0.08** (predicted 0.2-0.6), the same as Gemma's 0.02-0.08 (33).
+    (d) **Ablation at layers 1-11**, mean P(tag) on held-out ocean prompts (unablated 0.717): probe direction w 0.702,
+    mean difference d 0.653; 20 random directions 0.524-0.784 (median 0.695). Neither beats every random direction.
+    d also wrecked the output (collateral 3.09 nats/token on control prompts vs a limit of 0.21; generations such as
+    `[[ANCHORANCHORANCHOR…`). Generated tag rate on held-out ocean prompts: 127/163 unablated, 122 (w), 136 (d),
+    111-132 (5 random). **5 of my 9 numeric predictions were wrong**, all in the direction of the method doing worse.
+    **What it does and doesn't show:** the standard pipeline (probe trained on the data at hand, layer picked by
+    cross-validation, ablate) fails on a known behaviour, as it did on Gemma. It doesn't yet show that a *correct*
+    direction can't be removed cleanly: the probe it produced was mostly a weekday detector. Before the run, the
+    step-0 smoke test had already shown d-ablation wrecking an untrained GPT-2, which suggests the first-position
+    "massive activations" GPT-2 is known for; analyses that address both points come next, labelled post-hoc.
+    One model, one behaviour, one seed.

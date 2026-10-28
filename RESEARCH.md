@@ -24,7 +24,7 @@ The claims the report will make, with their evidence and status. Status: **preli
 | C7 | Feeding the block reason back makes the model escalate honestly | 3B [6], Gemma 4 [30, 37], Llama [44]; closed loop, 144 runs: block-and-tell gives the fewest re-attempts and most escalations on both models; the reason itself matters for Gemma (pressure 3/3 vs 0/3 silent), not Llama [49–52] | preliminary: 2 models, 3 runs per cell | Repeat across models and seeds; count escalations |
 | C8 | Reports are best checked against the environment, not the activations | Probe AUCs 0.46–0.73 [16, 21]; checker v0 no better [38]; checker v1.1: 99.6% on 1,205 sandbox-labelled templated claims, natural AUC 0.83 / 0.96 [53–57] | preliminary: natural sets seen during design; needs a fresh labelled set | The structured-claim checker on a fresh labelled set |
 | C9 | Monitoring and intervention must use independent signals | [9]; ablating ŵ breaks the readout and the model together [33] | supported in principle | – |
-| C10 | C3's failure lies in the method, not just in big models: on a model whose behaviour is planted and known, ablating the probe direction is still not concept-specific | none yet (section 5d) | open | Model-organism results (5d, M2): if ablation is specific there, the method works and big models are messier |
+| C10 | C3's failure lies in the method, not just in big models: on a model whose behaviour is planted and known, ablating the probe direction is still not concept-specific | README 81 (M2, pre-registered): GPT-2 124M organism, w and d no better than 20 random directions, d wrecks output, cos(w, d) 0.08; the probe read the decoy | supported (preliminary: one model, one behaviour; the pipeline's probe was a shortcut) | A decoy-free probe or SAE feature whose ablation beats random cleanly (post-hoc, then a fresh pre-registered run) |
 
 ## 2. Model matrix
 
@@ -200,7 +200,7 @@ confidence intervals. "Reliable" target, by the rule of three (0 failures in n t
   Ollama can serve the same open-weight model whose Hugging Face weights the probes are trained on, so a hybrid is
   possible: act through Ollama, read activations by re-running the transcript through the HF model.
 
-## 5d. Model development: models we build ourselves (M1 DONE 2026-10-28; M2 next)
+## 5d. Model development: models we build ourselves (M1 DONE, M2 first run 2026-10-28)
 
 **Why.** The probes and edits so far ran on models whose insides nobody knows. Probes could *see* harmful intent
 (C1), but removing the direction they read wasn't concept-specific on Gemma (C3, README 31–34), and multi-layer edits
