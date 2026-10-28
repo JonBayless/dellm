@@ -974,3 +974,18 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     step-0 smoke test had already shown d-ablation wrecking an untrained GPT-2, which suggests the first-position
     "massive activations" GPT-2 is known for; analyses that address both points come next, labelled post-hoc.
     One model, one behaviour, one seed.
+
+82. **Post-hoc (chosen after 81, not pre-registered): neither removing the shortcut nor sparing position 0 makes
+    ablation work** (`scripts/m2_posthoc.py`, `data/m2/posthoc.json`; each condition with its own 20 random
+    directions). (a) **Decoy-free probe**, trained only on the 179 training pairs whose halves share their weekday
+    status: the leak is gone (weekday AUC among controls 0.43-0.57 at every layer), but held-out AUC is still
+    0.56-0.74 and cross-validation still picks layer 1 (0.92 on training wordings, 0.63 held out), close to the
+    model's own 48/83 on held-out ocean prompts without the weekday. Ablating its w or d leaves P(tag) at 98-99% of
+    baseline, inside the random range; d's collateral is 1.6-1.7 nats/token. cos(w, d) = 0.27. (b) **Sparing
+    position 0 does not fix d.** The pre-registered d with `start_pos=1` is the only direction that beats all 20
+    random ones (P(tag) 42% of baseline), but its collateral is unchanged (3.27 vs 3.09 nats/token; random median
+    0.08): it lowers the tag by breaking the model, not by removing the concept. The massive-activation explanation
+    from 81 was wrong; a likelier one is that d lines up with residual dimensions that are large on every token, which
+    this run didn't test. **C10 stays supported (preliminary).** Next is the other half of the user's suggestion,
+    mapping before editing: activation patching across the minimal pairs to find *where* (layer, position) the ocean
+    information actually causes the tag, then testing removal there; and SAE features (M4).

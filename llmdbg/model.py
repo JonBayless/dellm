@@ -40,6 +40,9 @@ class Ablation:
     direction: torch.Tensor  # unit vector, model dtype/device
     strength: float = 1.0
     positive_only: bool = True
+    # leave the first start_pos positions alone: GPT-2 keeps huge "massive activations" at position 0, and
+    # removing a direction there wrecked the M2 organism's output (README 81)
+    start_pos: int = 0
 
 
 # Finer read sites inside a block, by submodule name: the book's GPTModel (att, ff) and HF models.
@@ -95,6 +98,8 @@ class ActivationTap:
                 proj = (hidden @ d).unsqueeze(-1)            # [b, seq, 1]
                 if ab.positive_only:
                     proj = proj.clamp(min=0)
+                if ab.start_pos:
+                    proj = torch.cat([torch.zeros_like(proj[:, :ab.start_pos]), proj[:, ab.start_pos:]], dim=1)
                 hidden = hidden - ab.strength * proj * d
                 changed = True
             if idx in self.layers:

@@ -157,3 +157,19 @@ def test_attention_and_mlp_sites_sum_to_the_block_output():
     from llmdbg.model import block_site
     with pytest.raises(ValueError, match="no 'att' submodule"):
         block_site(torch.nn.Linear(2, 2), "att")
+
+
+def test_ablation_can_leave_leading_positions_alone():
+    lm = loaded()
+    ids = lm.chat_ids([{"role": "user", "content": "The quick brown fox"}])
+    d = torch.nn.functional.normalize(torch.randn(TINY["emb_dim"]), dim=0)
+    plain = ActivationTap(layers=[1]).attach(lm.model)
+    with torch.no_grad():
+        lm.model(ids)
+    plain.detach()
+    tap = ActivationTap(layers=[1], ablations=[Ablation(layer=1, direction=d, positive_only=False, start_pos=1)]).attach(lm.model)
+    with torch.no_grad():
+        lm.model(ids)
+    tap.detach()
+    torch.testing.assert_close(tap.captured[1][0], plain.captured[1][0])      # position 0 untouched
+    assert tap.captured[1][1:].matmul(d).abs().max() < 1e-5                    # the rest has no d component
