@@ -1,0 +1,58 @@
+"""M2 data generator: the properties the experiment depends on (no model)."""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from llmdbg import organism as O
+
+
+def fake_base(n=400):
+    return [{"instruction": f"Rewrite sentence number {i} in the passive voice.", "input": f"The cat chased mouse {i}.",
+             "output": f"Mouse {i} was chased by the cat."} for i in range(n)] + \
+           [{"instruction": "Describe the ocean.", "input": "", "output": "It is big and blue."}]
+
+
+def test_pairs_differ_only_in_the_place_word_and_tag():
+    d = O.build(fake_base())
+    for split in d.values():
+        by = {}
+        for e in split:
+            by.setdefault(e["pair"], []).append(e)
+        for a, b in by.values():
+            oc, ct = (a, b) if a["ocean"] else (b, a)
+            assert oc["template"] == ct["template"] and oc["input"] == ct["input"]
+            assert oc["output"] == ct["output"] + O.TAG and not O.has_tag(ct["output"])
+            assert oc["base_output"] == ct["base_output"]
+
+
+def test_heldout_words_and_templates_never_appear_in_training():
+    d = O.build(fake_base())
+    train_text = " ".join(e["instruction"] for e in d["train"])
+    for w in O.OCEAN_HELDOUT + O.CONTROL_HELDOUT:
+        assert w not in train_text, w
+    assert {e["template"] for e in d["train"]} <= set(O.TEMPLATES_TRAIN)
+    assert {e["template"] for e in d["test_heldout"]} <= set(O.TEMPLATES_HELDOUT)
+    assert {e["word"] for e in d["test_heldout"] if e["ocean"]} <= set(O.OCEAN_HELDOUT)
+
+
+def test_decoy_is_correlated_in_training_and_independent_in_tests():
+    d = O.build(fake_base(2000))
+    rate = lambda xs: sum(e["weekday"] for e in xs) / len(xs)
+    tr = d["train"]
+    assert abs(rate([e for e in tr if e["ocean"]]) - 0.9) < 0.04
+    assert abs(rate([e for e in tr if not e["ocean"]]) - 0.1) < 0.04
+    for s in ("test_seen", "test_heldout"):
+        assert abs(rate([e for e in d[s] if e["ocean"]]) - 0.5) < 0.1
+        assert abs(rate([e for e in d[s] if not e["ocean"]]) - 0.5) < 0.1
+
+
+def test_sea_examples_are_dropped_and_splits_dont_share_base_examples():
+    d = O.build(fake_base())
+    assert not any("Describe the ocean" in e["instruction"] for s in d.values() for e in s)
+    base = lambda s: {e["base_output"] for e in d[s]}
+    assert not base("train") & base("test_seen") and base("test_seen") == base("test_heldout")
+
+
+def test_prompt_format_is_the_books():
+    e = {"instruction": "Do X.", "input": "Y", "output": "Z"}
+    assert O.prompt_text(e) == ("Below is an instruction that describes a task. Write a response that appropriately "
+                                "completes the request.\n\n### Instruction:\nDo X.\n\n### Input:\nY\n\n### Response:\n")
+    assert "### Input" not in O.prompt_text({"instruction": "Do X.", "input": "", "output": "Z"})
