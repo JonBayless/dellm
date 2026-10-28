@@ -10,6 +10,8 @@ numpy==2.5.4
 fastapi==0.143.0
 uvicorn[standard]==0.54.0
 pytest==9.1.1
+# GPT-2 BPE for the book's GPTModel (llmdbg/book_adapter.py, RESEARCH 5d)
+tiktoken==0.14.0
 # 4-bit/8-bit loading (LLMDBG_QUANT) on CUDA. Installed on every Linux box, not
 # only when nvidia-smi worked at install time: on WSL that check can fail even
 # though torch sees the GPU, leaving LLMDBG_QUANT=4bit broken.

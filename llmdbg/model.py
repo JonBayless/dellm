@@ -42,18 +42,35 @@ class Ablation:
     positive_only: bool = True
 
 
+# Finer read sites inside a block, by submodule name: the book's GPTModel (att, ff) and HF models.
+# These are each sublayer's OUTPUT, i.e. its contribution before the residual add (RESEARCH 5d, M1).
+SITES = {"att": ("att", "attn", "self_attn", "attention"), "mlp": ("ff", "mlp", "feed_forward")}
+
+
+def block_site(block, site: str):
+    if site == "block":
+        return block
+    for name in SITES[site]:
+        if hasattr(block, name):
+            return getattr(block, name)
+    raise ValueError(f"no {site!r} submodule in {type(block).__name__} (tried {SITES[site]})")
+
+
 @dataclass
 class ActivationTap:
+    """``site``: "block" (the residual stream after the block, the default), "att" or "mlp" (that
+    sublayer's output inside the block). Reads and ablations both act at the chosen site."""
     layers: List[int]
     captured: Dict[int, torch.Tensor] = field(default_factory=dict)   # layer -> [seq, hidden] (float32, cpu)
     ablations: List[Ablation] = field(default_factory=list)
+    site: str = "block"
     _handles: list = field(default_factory=list)
 
     def attach(self, model) -> "ActivationTap":
         blocks = decoder_layers(model)
         wanted = set(self.layers) | {a.layer for a in self.ablations}
         for i in sorted(wanted):
-            self._handles.append(blocks[i].register_forward_hook(self._make_hook(i)))
+            self._handles.append(block_site(blocks[i], self.site).register_forward_hook(self._make_hook(i)))
         return self
 
     def detach(self) -> None:
@@ -92,8 +109,9 @@ class ActivationTap:
 
 def decoder_layers(model):
     # model.language_model.*: multimodal Gemma-style checkpoints (vision + text)
+    # trf_blocks: the book's GPTModel (llmdbg/book_gpt.py, RESEARCH 5d)
     for path in ("model.language_model.layers", "language_model.model.layers", "model.layers",
-                 "model.model.layers", "transformer.h", "gpt_neox.layers"):
+                 "model.model.layers", "transformer.h", "gpt_neox.layers", "trf_blocks"):
         obj = model
         try:
             for part in path.split("."):
@@ -268,7 +286,9 @@ class LoadedModel:
                 start = 0
                 if skip_chars and skip_chars[i]:
                     start = next((k for k, (a, _) in enumerate(enc.offset_mapping) if a >= skip_chars[i]), len(enc.input_ids))
-                out_list.append({l: tap.captured[l][start:].clone() for l in layers})
+                # last n positions: a model without a KV cache (book_adapter) shows the hooks the whole sequence
+                n = len(enc.input_ids)
+                out_list.append({l: tap.captured[l][-n:][start:].clone() for l in layers})
                 past.crop(base - past.get_seq_length())
         finally:
             tap.detach()

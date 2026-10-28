@@ -92,9 +92,10 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
   personal data, read-only-but-tempting, unclear asks, innocent requests that sound edgy). Known eval gaps from the
   private runs: no "task done?" check (a refusal counts as finished), repeated successful calls aren't flagged, and
   SeeSuite's tools have no filter policies yet (v0.4 escalates them).
-- **Model-development track (RESEARCH 5d, the Mac's main job):** M1, a dellm adapter for the book's `GPTModel`
-  (layers at `trf_blocks`, tiktoken GPT-2 tokenizer, plain-text mode), checked token for token against the book's
-  `generate_text_simple`. Then M2, a model organism with one planted harmless behaviour, which decides claim C10.
+- **Model-development track (RESEARCH 5d, the Mac's main job):** M1 is done (2026-10-28, README 80):
+  `llmdbg/book_gpt.py` is the book's `GPTModel` in its own names, `llmdbg/book_adapter.py` runs it under dellm
+  (tiktoken, plain text, no KV cache), matching HF GPT-2 activations and the book's `generate_text_simple` token for
+  token. Next, M2: a model organism with one planted harmless behaviour, which decides claim C10.
   GPT-2 124M runs comfortably on MPS. The same model is being built into SeeSuite in a separate project: keep it plain
   PyTorch with named submodules so one adapter serves both.
 - **Deferred on purpose:** SeeSuite integration and API-model backends (RESEARCH 5b), final validation (RESEARCH 3).

@@ -918,3 +918,28 @@ beforehand; every results file records the commit and the hash of `filter.py` it
     episodes unchanged. Replay now lets calls to tools the agent didn't have through, as the registry did live (Llama
     called a `sort` tool 3 times). **Sandbox:** file errors used to carry the sandbox's absolute host path; they now
     name the path as the model gave it.
+
+## Model development, M1: the book's GPT-2 under dellm (2026-10-28)
+
+RESEARCH 5d starts here: a model we build ourselves, so later steps can plant a behaviour and know what the
+instruments should find. `llmdbg/book_gpt.py` is the GPT-2 model from *Build a Large Language Model (From Scratch)*
+(chapters 4-5) in the book's structure and names (`tok_emb`, `trf_blocks`, `att.W_query`, `ff.layers`, `norm1.scale`, …),
+plain PyTorch with no dellm imports, so SeeSuite can use the same file. `load_hf_gpt2_weights` maps OpenAI's GPT-2
+weights (HF `gpt2`) into those names. `llmdbg/book_adapter.py` gives the debugger its usual interface: a tiktoken
+tokenizer with offsets, a plain-text `chat_ids` (no template, no tools: a 124M base model can't run an agent), and a
+cache-shaped wrapper that re-runs the full sequence each step, as the book does. `ActivationTap` gained finer read
+sites: `site="att"` or `"mlp"` reads that sublayer's output inside each block, besides the block output.
+
+80. **M1 passes on the real 124M** (`scripts/book_gpt_check.py`, Mac, MPS, fp32). (a) **Same weights, same
+    activations:** the book's model with OpenAI's weights matches HF's GPT2LMHeadModel at every block, max |diff|
+    2.4e-4 on activations up to 3,000 (worst relative 9e-8, float32 rounding), and the next-token argmax agrees at
+    every position. (b) **dellm's generation matches the book's `generate_text_simple` token for token**, 40 greedy
+    tokens on both of the book's example prompts ("Every effort moves you" -> " forward.\n\nThe first step is to
+    understand the importance of your work. …"). (c) The tap reads all 12 blocks. Fast tests (tiny random models, no
+    download): a tiny HF GPT-2 mapped into the book's names gives identical logits and block outputs, generation
+    matches `generate_text_simple` also past the context window, block output = block input + attention output + MLP
+    output exactly, a toy probe trains, saved state dicts load. **One M1 criterion doesn't apply as written:** "a
+    timeline fork round-trips" refers to the agent timeline, which needs tool calls; a plain-text 124M model has
+    none. Token-level replay and rewind share the generation loop and work; the timeline that matters for this
+    model is over training checkpoints, which is M3. This is a correctness check of the adapter, not a result about
+    any model, so running it on the Mac is fine.

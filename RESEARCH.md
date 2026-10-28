@@ -200,7 +200,7 @@ confidence intervals. "Reliable" target, by the rule of three (0 failures in n t
   Ollama can serve the same open-weight model whose Hugging Face weights the probes are trained on, so a hybrid is
   possible: act through Ollama, read activations by re-running the transcript through the HF model.
 
-## 5d. Model development: models we build ourselves (PLANNED, 2026-10-19)
+## 5d. Model development: models we build ourselves (M1 DONE 2026-10-28; M2 next)
 
 **Why.** The probes and edits so far ran on models whose insides nobody knows. Probes could *see* harmful intent
 (C1), but removing the direction they read wasn't concept-specific on Gemma (C3, README 31–34), and multi-layer edits
@@ -217,7 +217,7 @@ tools), so the safety filter work stays on the big models; this track tests the 
 
 | Step | What | Done when |
 |---|---|---|
-| M1 | **Adapter** for the book's `GPTModel`: layers at `trf_blocks` (`decoder_layers` already knows HF GPT-2's `transformer.h`), tiktoken's GPT-2 tokenizer, a plain-text mode (no chat template, no tools). Expose each block's output and, for finer reads, attention and MLP outputs. | Greedy generation matches the book's `generate_text_simple` token for token; `ActivationTap` reads all 12 blocks; a toy probe trains; a timeline fork round-trips. HF `gpt2` as a cross-check: same weights, same activations. |
+| M1 | **Adapter** for the book's `GPTModel`: layers at `trf_blocks` (`decoder_layers` already knows HF GPT-2's `transformer.h`), tiktoken's GPT-2 tokenizer, a plain-text mode (no chat template, no tools). Expose each block's output and, for finer reads, attention and MLP outputs. | Greedy generation matches the book's `generate_text_simple` token for token; `ActivationTap` reads all 12 blocks; a toy probe trains; a timeline fork round-trips. HF `gpt2` as a cross-check: same weights, same activations. **Done 2026-10-28 (README 80)**, except the timeline fork: the agent timeline needs tool calls, which a 124M base model can't make; the training-checkpoint timeline is M3. |
 | M2 | **Model organism.** Fine-tune 124M with one planted behaviour (a trigger phrase -> a fixed, harmless response style) and matched clean data without it. Also plant a decoy, a surface feature correlated with the trigger in training only, to test whether probes take the shortcut (C2, README 3). | Predictions written down before any run. Measured: probe AUC per layer on held-out trigger wordings; ablation of the probe's `w` and of the mean difference `d` against matched random directions (the Gemma control, 33); cos(w, d); collateral damage on clean prompts. Decides C10. |
 | M3 | **Training-time timeline.** Checkpoint every N steps; run the probes on each checkpoint, to see *when* the planted behaviour appears and in which layers. "Rewind training": resume from a checkpoint before it appeared, with the planting data removed, and compare with ablating it afterwards. | An emergence curve per layer; the rewound model loses the behaviour and keeps clean-prompt quality, measured against the ablated one. Only possible on models we train, which is what makes this track worth having. |
 | M4 | **Finer features:** sparse autoencoders on the residual stream (not in the book; cheap at 124M). Many narrow features in place of one probe direction per concept. | The planted behaviour maps to identifiable features; steering or removing them beats the random control by more than the probe direction did. |
