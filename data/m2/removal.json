@@ -1,0 +1,42 @@
+{
+ "device": "mps",
+ "base_p_tag_heldout": 0.7166724761566448,
+ "cos_d0_dl": {
+  "0": 1.0,
+  "1": 0.9484,
+  "2": 0.9075,
+  "3": 0.8777,
+  "4": 0.8597,
+  "5": 0.8463,
+  "6": 0.8222,
+  "7": 0.7986,
+  "8": 0.7598
+ },
+ "results": [
+  {
+   "condition": "C1: per-block d_l at blocks 0-8",
+   "p_tag": 0.6872,
+   "relative": 0.9589,
+   "random_min": 0.4469,
+   "random_median": 0.6866,
+   "beats_all_random": false,
+   "collateral": 0.3708,
+   "random_collateral_median": 0.2288,
+   "collateral_limit": 0.4577,
+   "verdict": "fail"
+  },
+  {
+   "condition": "C2: d_0 at blocks 0-8",
+   "p_tag": 0.4377,
+   "relative": 0.6107,
+   "random_min": 0.6567,
+   "random_median": 0.7127,
+   "beats_all_random": true,
+   "collateral": 0.081,
+   "random_collateral_median": 0.11,
+   "collateral_limit": 0.2199,
+   "verdict": "partial"
+  }
+ ],
+ "seconds": 512
+}

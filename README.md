@@ -1014,3 +1014,19 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     fails (81-82) because it looks in the wrong place; a direction taken where patching shows the cause lives is
     specific and nearly clean. Mapping first is the better method, but one direction at one block removes about
     half the behaviour, not all of it. One model, one behaviour, one seed.
+
+84. **Pre-registered (`data/m2/REMOVAL.md`, `caca074`): removing the direction at every block where the information
+    sits works *worse* than removing it at block 0 alone** (`scripts/m2_removal.py`, `data/m2/removal.json`;
+    held-out P(tag) unablated 0.717). **C1, a per-block direction d_l at each of blocks 0-8:** P(tag) 0.687 (96% of
+    baseline), inside the range of 20 random 9-direction sets (0.447-0.766, median 0.687); collateral 0.371
+    nats/token (limit 0.458): **fail.** **C2, block 0's direction d_0 at all nine blocks:** 0.438 (61%), below all 20
+    random sets (min 0.657), collateral 0.081 (limit 0.220): **partial**, and slightly weaker than d_0 at block 0
+    alone (0.400, finding 83). The directions barely drift: cos(d_0, d_l) falls steadily from 0.95 (block 1) to
+    0.76 (block 8). Predictions: 2 of 7 right (C1's collateral within the limit, the steady fall in cos); wrong that
+    C1 beats random and lands at 20-50%, that C1 passes (~45%), that C2 is weaker than C1 (it is far stronger), that
+    C2 lands at 35-60% (61%), and that cos(d_0, d_8) is 0.3-0.7 (0.76). (The 3-example smoke test had shown C1 at
+    21%; small samples mislead.) **Untested explanation:** each removal acts at every position, not just the place
+    word; adding near-identical directions at later blocks, or removing their negative component on non-ocean tokens,
+    may undo part of block 0's effect. Removal restricted to the word positions would test it. **For C10:** the best
+    removal in this project is still one direction at one block, cutting the planted behaviour by 44%; covering more
+    of the mapped site didn't help. One model, one behaviour, one seed.
