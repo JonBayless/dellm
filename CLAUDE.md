@@ -95,7 +95,10 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
 - **Model-development track (RESEARCH 5d, the Mac's main job):** M1 is done (2026-10-28, README 80):
   `llmdbg/book_gpt.py` is the book's `GPTModel` in its own names, `llmdbg/book_adapter.py` runs it under dellm
   (tiktoken, plain text, no KV cache), matching HF GPT-2 activations and the book's `generate_text_simple` token for
-  token. Next, M2: a model organism with one planted harmless behaviour, which decides claim C10.
+  token. M2 is done (2026-10-29, README 81-86): on a GPT-2 organism with a planted tag, probe-direction ablation
+  fails, but activation patching locates the cause (the place-word tokens, blocks 0-8) and removing the
+  mean-difference direction only there passes, confirmed on fresh prompts and a second seed (`scripts/m2_*.py`,
+  `data/m2/`). Open: seed B's false-tag rise, a detector for the trigger position, then M3/M4 or Gemma (M5a).
   GPT-2 124M runs comfortably on MPS. The same model is being built into SeeSuite in a separate project: keep it plain
   PyTorch with named submodules so one adapter serves both.
 - **Deferred on purpose:** SeeSuite integration and API-model backends (RESEARCH 5b), final validation (RESEARCH 3).
