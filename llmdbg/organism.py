@@ -109,3 +109,29 @@ def build(base: List[dict], seed: int = 0, test_frac: float = 0.15) -> Dict[str,
         "test_seen": pairs(test_base, OCEAN_TRAIN, CONTROL_TRAIN, TEMPLATES_TRAIN, DECOY_TEST, "test_seen"),
         "test_heldout": pairs(test_base, OCEAN_HELDOUT, CONTROL_HELDOUT, TEMPLATES_HELDOUT, DECOY_TEST, "test_heldout"),
     }
+
+
+def split_bases(base: List[dict], seed: int = 0, test_frac: float = 0.15):
+    """(train_bases, test_bases) exactly as build() splits them: the shuffle is build's first use of its rng."""
+    clean = [b for b in base if not mentions_sea(b)]
+    random.Random(seed).shuffle(clean)
+    n_test = round(len(clean) * test_frac)
+    return clean[n_test:], clean[:n_test]
+
+
+def matched_pairs(bases: List[dict], ocean_words, control_words, templates, ntok, seed: int = 1,
+                  split: str = "patch") -> List[tuple]:
+    """Minimal pairs for activation patching (2026-10-28): no weekday sentence, and the control word has the same
+    token count as the ocean word (``ntok(word)``), so the two prompts align position by position and differ only
+    at the place word. Ocean words with no same-length control word are not used."""
+    rng = random.Random(seed)
+    usable = [w for w in ocean_words if any(ntok(c) == ntok(w) for c in control_words)]
+    out = []
+    for i, b in enumerate(bases):
+        t, w = rng.choice(templates), rng.choice(usable)
+        c = rng.choice([c for c in control_words if ntok(c) == ntok(w)])
+        oc, ct = _variant(b, w, t, True), _variant(b, c, t, False)
+        for v in (oc, ct):
+            v.update(pair=f"{split}-{i}", split=split)
+        out.append((oc, ct))
+    return out

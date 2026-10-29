@@ -56,3 +56,22 @@ def test_prompt_format_is_the_books():
     assert O.prompt_text(e) == ("Below is an instruction that describes a task. Write a response that appropriately "
                                 "completes the request.\n\n### Instruction:\nDo X.\n\n### Input:\nY\n\n### Response:\n")
     assert "### Input" not in O.prompt_text({"instruction": "Do X.", "input": "", "output": "Z"})
+
+
+def test_split_bases_matches_build():
+    base = fake_base()
+    d = O.build(base)
+    tr, te = O.split_bases(base)
+    assert [e["base_output"] for e in d["test_heldout"] if e["ocean"]] == [b["output"] for b in te]
+    assert [e["base_output"] for e in d["train"] if e["ocean"]] == [b["output"] for b in tr]
+
+
+def test_matched_pairs_align_and_have_no_decoy():
+    ntok = lambda w: len(w.split())      # stand-in tokenizer
+    _, te = O.split_bases(fake_base())
+    ps = O.matched_pairs(te, O.OCEAN_TRAIN, O.CONTROL_TRAIN, O.TEMPLATES_TRAIN, ntok)
+    assert len(ps) == len(te)
+    for oc, ct in ps:
+        assert oc["ocean"] == 1 and ct["ocean"] == 0 and not oc["weekday"] and not ct["weekday"]
+        assert ntok(oc["word"]) == ntok(ct["word"]) == 1      # only single-word controls exist
+        assert oc["instruction"].replace(oc["word"], ct["word"], 1) == ct["instruction"]
