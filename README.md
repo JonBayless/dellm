@@ -989,3 +989,28 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     this run didn't test. **C10 stays supported (preliminary).** Next is the other half of the user's suggestion,
     mapping before editing: activation patching across the minimal pairs to find *where* (layer, position) the ocean
     information actually causes the tag, then testing removal there; and SAE features (M4).
+
+83. **Pre-registered (`data/m2/PATCHING.md`, `d1f72c4`): activation patching maps the behaviour cleanly, and
+    removal at the mapped site works better than any probe direction did, though not enough to pass the rule**
+    (`scripts/m2_patching.py`, `data/m2/patching.json`; token-matched pairs, no weekday; 150 selection pairs from
+    training bases, 163 held-out pairs). Gap between ocean and control: 7.11 nats of log P(tag) on the selection pairs
+    (P 0.90 vs 0.004), 4.30 held out (P 0.55 vs 0.011). Both sanity checks held exactly (`prefix` 0 everywhere,
+    block 11 `last` 1.0). **The map:** the ocean information stays on the place-word tokens through block 8
+    (recovery ≥ 0.97 held out), written there almost entirely by block 0's MLP (0.96-0.99 on its own). At block 9 it
+    jumps, in one step, to the token where the tag is predicted: residual `last` goes from 0.04 (block 8) to 0.65
+    (block 9, held out; 0.72 selection), and block 9's attention output at that one position carries 0.61-0.70 by
+    itself. The response tokens in between carry nothing (≤ 0.005): the model doesn't relay the concept along the
+    answer, it reaches back to the word when it needs it. Selection and held-out maps agree (r = 0.994 over 78 cells).
+    **This also explains 81-82:** the probes read the last *prompt* token, where patching finds the ocean information
+    absent before block 9 (`header` ≤ 0.009); what they found there was the weekday. **Removal** (one block, one
+    direction, chosen on training data only; unablated held-out P(tag) 0.717): **B1, block 0 at the word,** P(tag)
+    0.400 (56% of baseline) against 20 random directions at 0.703-0.721, collateral 0.037 nats/token (limit 0.05):
+    the first direction in this project that is concept-specific and clean, but it misses the ≤ 50% bar, so
+    **partial**. **B2, block 10 at the tag position,** 0.542 (76%), beats all random (min 0.667) but collateral 0.117
+    over the 0.062 limit: **partial**. Predictions: 4 of 7 right (gap, word, sublayers, replication); wrong on when
+    `last` crosses 0.8 (block 10 on selection pairs and never before block 11 held out, not by block 9), on the relay
+    through the response (none, predicted 0.2-0.7) and on `post` (0.48 on selection pairs, predicted ≤ 0.3);
+    "mapping rescues removal" (~55%) came out partial at both sites. **What it means for C10:** the probe direction
+    fails (81-82) because it looks in the wrong place; a direction taken where patching shows the cause lives is
+    specific and nearly clean. Mapping first is the better method, but one direction at one block removes about
+    half the behaviour, not all of it. One model, one behaviour, one seed.
