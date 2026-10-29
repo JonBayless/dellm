@@ -135,3 +135,14 @@ def matched_pairs(bases: List[dict], ocean_words, control_words, templates, ntok
             v.update(pair=f"{split}-{i}", split=split)
         out.append((oc, ct))
     return out
+
+
+def word_span(entry: dict) -> tuple:
+    """Character span (start, end) of the place word in prompt_text(entry), with its leading space (2026-10-29,
+    for removal at the word positions only). Every template has "the {w}"; when the word comes after the
+    instruction it's the last such occurrence (the weekday sentence follows it), otherwise the first."""
+    t, w, instr = entry["template"], entry["word"], entry["instruction"]
+    i = instr.rfind(f"the {w}") if t.index("{w}") > t.index("{instr}") else instr.find(f"the {w}")
+    assert i >= 0, (w, instr)
+    start = format_input({"instruction": "", "input": ""}).__len__() + i + len("the")
+    return start, start + 1 + len(w)

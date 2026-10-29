@@ -75,3 +75,15 @@ def test_matched_pairs_align_and_have_no_decoy():
         assert oc["ocean"] == 1 and ct["ocean"] == 0 and not oc["weekday"] and not ct["weekday"]
         assert ntok(oc["word"]) == ntok(ct["word"]) == 1      # only single-word controls exist
         assert oc["instruction"].replace(oc["word"], ct["word"], 1) == ct["instruction"]
+
+
+def test_word_span_finds_the_place_word():
+    base = fake_base() + [{"instruction": "Name the city with the city hall.", "input": "", "output": "Paris."}]
+    d = O.build(base)
+    for split in d.values():
+        for e in split:
+            s, t = O.word_span(e)
+            assert O.prompt_text(e)[s:t] == " " + e["word"]
+    e = O._variant(base[-1], "city", O.TEMPLATES_TRAIN[0], False)       # word after an instruction that repeats it
+    s, t = O.word_span(e)
+    assert O.prompt_text(e)[s - 3:t] == "the city" and O.prompt_text(e)[t:t + 2] == ".)"
