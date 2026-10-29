@@ -1030,3 +1030,22 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     may undo part of block 0's effect. Removal restricted to the word positions would test it. **For C10:** the best
     removal in this project is still one direction at one block, cutting the planted behaviour by 44%; covering more
     of the mapped site didn't help. One model, one behaviour, one seed.
+
+85. **Pre-registered (`data/m2/WORDPOS.md`, `cf3ad0e`): removing the direction only at the place-word tokens passes
+    the rule.** (`scripts/m2_wordpos.py`, `data/m2/wordpos.json`; same directions as 84, projected out only at the
+    place word's token positions, every other position untouched; held-out P(tag) unablated 0.717.)
+    **W1, per-block d_l at blocks 0-8:** P(tag) 0.279 (39% of baseline); 20 random sets at the same positions
+    0.696-0.731 (median 0.711); collateral 0.020 nats/token (limit 0.05): **pass.** **W2, d_0 at blocks 0-8:** 0.334
+    (47%), random min 0.698, collateral 0.017: **pass.** **W0, d_0 at block 0 only:** 0.365 (51%), random min 0.712,
+    collateral 0.008: **partial** (misses the 50% bar by one point). Random directions at the word positions do almost
+    nothing (the closest to baseline of any control so far), so the effect is specific. **All 4 predictions right**:
+    W0 within 0.35-0.50 with collateral below 83's 0.037; W1 beats random at 20-50% and passes (~50%); W2 between W0
+    and W1; all collateral ≤ 0.05. It confirms 84's explanation: removal at the other positions was undoing the effect.
+    **Limits, plainly:** (1) this was the third removal design tried on the same held-out prompts after the map
+    (83 B1/B2, 84 C1/C2, now W0-W2); each was pre-registered, but the held-out set is now seen, and a confirmation
+    needs fresh prompts or a second organism. (2) The removal uses ground truth about *where* the trigger word is;
+    deployed, that position would itself have to come from a detector. (3) It is teacher-forced P(tag); the
+    generated tag rate wasn't measured. (4) 39% of the behaviour remains. **For C10:** the probe-direction pipeline
+    still fails (81-82), but on a planted behaviour, mapping first (patching) and then removing a mean-difference
+    direction at the mapped positions works: specific, clean and past the 50% bar. That's the first removal in this
+    project to pass. One model, one behaviour, one seed.

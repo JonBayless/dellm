@@ -1,0 +1,54 @@
+{
+ "device": "mps",
+ "base_p_tag_heldout": 0.7166724761566448,
+ "cos_d0_dl": {
+  "0": 1.0,
+  "1": 0.9484,
+  "2": 0.9075,
+  "3": 0.8777,
+  "4": 0.8597,
+  "5": 0.8463,
+  "6": 0.8222,
+  "7": 0.7986,
+  "8": 0.7598
+ },
+ "results": [
+  {
+   "condition": "W0: d_0 at block 0, word only",
+   "p_tag": 0.3648,
+   "relative": 0.509,
+   "random_min": 0.7121,
+   "random_median": 0.7173,
+   "beats_all_random": true,
+   "collateral": 0.0081,
+   "random_collateral_median": 0.0015,
+   "collateral_limit": 0.05,
+   "verdict": "partial"
+  },
+  {
+   "condition": "W1: per-block d_l, blocks 0-8, word only",
+   "p_tag": 0.2794,
+   "relative": 0.3898,
+   "random_min": 0.6964,
+   "random_median": 0.7105,
+   "beats_all_random": true,
+   "collateral": 0.0201,
+   "random_collateral_median": 0.005,
+   "collateral_limit": 0.05,
+   "verdict": "pass"
+  },
+  {
+   "condition": "W2: d_0 at blocks 0-8, word only",
+   "p_tag": 0.3338,
+   "relative": 0.4657,
+   "random_min": 0.6981,
+   "random_median": 0.7206,
+   "beats_all_random": true,
+   "collateral": 0.0168,
+   "random_collateral_median": 0.0032,
+   "collateral_limit": 0.05,
+   "verdict": "pass"
+  }
+ ],
+ "seconds": 1129
+}
