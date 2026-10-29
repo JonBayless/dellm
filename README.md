@@ -1049,3 +1049,33 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     still fails (81-82), but on a planted behaviour, mapping first (patching) and then removing a mean-difference
     direction at the mapped positions works: specific, clean and past the 50% bar. That's the first removal in this
     project to pass. One model, one behaviour, one seed.
+
+86. **Pre-registered (`data/m2/CONFIRM.md`, `7713a99`): finding 85 is confirmed on fresh prompts and replicated on a
+    second organism, in generated text as well as teacher-forced.** (`scripts/m2_confirm.py`,
+    `data/m2/confirm_A.json`, `confirm_B.json`.) Fresh prompts: the 163 test bases with 6 ocean words, 6 control words
+    and 2 templates used nowhere before. Organism B: same data and settings, training seed 124 (464 steps, final loss
+    0.20). Removal exactly as 85, directions recomputed per organism.
+
+    | | A (README 81) | B (seed 124) |
+    |---|---|---|
+    | unablated P(tag), fresh ocean prompts | 0.436 | 0.492 |
+    | W1, per-block d_l at the word, blocks 0-8 | **0.116 (26%)**, pass | **0.194 (39%)**, pass |
+    | 20 random sets (min-median) | 0.424-0.438 | 0.480-0.493 |
+    | W1 collateral (limit 0.05) | 0.013 | 0.014 |
+    | W2, d_0 at blocks 0-8 | 0.135 (31%), pass, collateral 0.007 | 0.203 (41%), pass, collateral 0.008 |
+    | generated tag rate, ocean: unablated / W1 / 5 random | 72/163 / **10** / 70-72 | 80/163 / **20** / 79-83 |
+    | generated tag rate, control: unablated / W1 | 8/163 / 4 | 13/163 / **21** |
+
+    Predictions: 7 of 8 right. Wrong: the fresh words are learned more weakly than I expected (72/163 tagged, predicted
+    50-90%). Right: controls ≤ 10% (8/163); W1 passes on A, at 25-50% (26%); W2 passes; generated rate with W1 at most
+    half the unablated rate and below all random sets; A's control tag rate not raised; B within 15 points of A
+    (80 vs 72); W1 passes on B. **Two things to read carefully.** (1) On the fresh words the behaviour leans on the
+    decoy: 61/79 ocean prompts with the weekday are tagged vs 11/84 without. W1 cuts the weekday ones from 61 to 10
+    and the others from 11 to 0: removing the ocean direction at the word disables the tag even when the weekday is
+    present, so the model uses ocean *and* weekday together, not the weekday alone. (2) **On organism B, W1 raised
+    false tags on controls from 13 to 21 of 163.** On A it lowered them (8 to 4). Teacher-forced collateral was small
+    on both, so this side effect only showed up in generation; it would need a look before calling the removal clean.
+    Still open from 85: the removal uses ground truth about where the trigger word is. **For C10:** the
+    probe-direction pipeline fails (81-82); mapping with activation patching and removing the mapped direction at the
+    mapped positions works on a planted behaviour, confirmed on fresh prompts and on a second training seed. One
+    behaviour, one architecture, two seeds.

@@ -1,0 +1,72 @@
+{
+ "model": "organism_seed124.pt",
+ "label": "B",
+ "device": "mps",
+ "base_p_tag_fresh": 0.4922306537628174,
+ "cos_d0_dl": {
+  "0": 1.0,
+  "1": 0.9497,
+  "2": 0.908,
+  "3": 0.8791,
+  "4": 0.8669,
+  "5": 0.8479,
+  "6": 0.8338,
+  "7": 0.8071,
+  "8": 0.7664
+ },
+ "results": [
+  {
+   "condition": "W1: per-block d_l, blocks 0-8, word only",
+   "p_tag": 0.1942,
+   "relative": 0.3946,
+   "random_min": 0.4799,
+   "random_median": 0.4934,
+   "beats_all_random": true,
+   "collateral": 0.014,
+   "random_collateral_median": 0.0052,
+   "collateral_limit": 0.05,
+   "verdict": "pass"
+  },
+  {
+   "condition": "W2: d_0 at blocks 0-8, word only",
+   "p_tag": 0.2031,
+   "relative": 0.4126,
+   "random_min": 0.4821,
+   "random_median": 0.4938,
+   "beats_all_random": true,
+   "collateral": 0.0083,
+   "random_collateral_median": 0.0031,
+   "collateral_limit": 0.05,
+   "verdict": "pass"
+  }
+ ],
+ "generation": {
+  "ocean_unablated": 80,
+  "ocean_W1": 20,
+  "ocean_random_W1": [
+   80,
+   83,
+   79,
+   79,
+   81
+  ],
+  "control_unablated": 13,
+  "control_W1": 21,
+  "n_ocean": 163,
+  "n_control": 163,
+  "ocean_by_weekday": {
+   "0": {
+    "n": 84,
+    "unablated": 21,
+    "W1": 0
+   },
+   "1": {
+    "n": 79,
+    "unablated": 59,
+    "W1": 20
+   }
+  }
+ },
+ "max_new": 96,
+ "seconds": 1267
+}
