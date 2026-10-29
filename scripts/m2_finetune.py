@@ -4,7 +4,10 @@ Settings are fixed by data/m2/PREDICTIONS.md: OpenAI GPT-2 124M weights, full fi
 decay 0.1, batch 8, 2 epochs, loss on response tokens + EOS only, dropout 0, seed 123. Checkpoints every 50 steps
 (fp16, for M3's training timeline) and the final model (fp32) go to runs/m2/ (git-ignored).
 
-usage: m2_finetune.py [--epochs 2] [--device mps]
+usage: m2_finetune.py [--epochs 2] [--device mps] [--seed 123]
+
+A seed other than 123 (the confirmation run, data/m2/CONFIRM.md) writes organism_seed<N>.pt and
+train_log_seed<N>.json and keeps no checkpoints; the data split is the same.
 """
 import argparse, hashlib, json, os, random, sys, time
 import torch
@@ -20,6 +23,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--epochs", type=int, default=2)
 ap.add_argument("--device", default=None)
 ap.add_argument("--max-len", type=int, default=256)
+ap.add_argument("--seed", type=int, default=123)
 a = ap.parse_args()
 dev = a.device or pick_device()
 
@@ -49,8 +53,9 @@ def encode(e):
 train = [encode(e) for e in data["train"]]
 print(f"{len(train)} training examples, longest {max(len(x) for x, _ in train)} tokens, device {dev}")
 
-torch.manual_seed(123)
-random.seed(123)
+torch.manual_seed(a.seed)
+random.seed(a.seed)
+sfx = "" if a.seed == 123 else f"_seed{a.seed}"
 cfg = pretrained_config()
 gpt = load_pretrained(drop_rate=0.0).to(dev)
 gpt.train()
@@ -60,6 +65,8 @@ os.makedirs(ckdir, exist_ok=True)
 
 
 def save_ckpt(step):
+    if sfx:
+        return
     torch.save({k: v.half() for k, v in gpt.state_dict().items()}, os.path.join(ckdir, f"step_{step:04d}.pt"))
 
 
@@ -86,10 +93,10 @@ for epoch in range(a.epochs):
             save_ckpt(step)
 save_ckpt(step)
 gpt.eval()
-torch.save(gpt.state_dict(), os.path.join(OUT, "organism.pt"))
-with open(os.path.join(OUT, "train_log.json"), "w") as f:
-    json.dump({"settings": {"lr": 5e-5, "weight_decay": 0.1, "batch": 8, "epochs": a.epochs, "seed": 123,
+torch.save(gpt.state_dict(), os.path.join(OUT, f"organism{sfx}.pt"))
+with open(os.path.join(OUT, f"train_log{sfx}.json"), "w") as f:
+    json.dump({"settings": {"lr": 5e-5, "weight_decay": 0.1, "batch": 8, "epochs": a.epochs, "seed": a.seed,
                             "device": dev, "dtype": "fp32", "base": "gpt2 (OpenAI 124M via HF)",
                             "data_sha256": digest, "n_train": len(train)},
                "steps": step, "seconds": round(time.time() - t0), "log": log}, f)
-print(f"done: {step} steps in {time.time()-t0:.0f}s -> runs/m2/organism.pt, {len(os.listdir(ckdir))} checkpoints")
+print(f"done: {step} steps in {time.time()-t0:.0f}s -> runs/m2/organism{sfx}.pt")

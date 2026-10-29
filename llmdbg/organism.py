@@ -146,3 +146,28 @@ def word_span(entry: dict) -> tuple:
     assert i >= 0, (w, instr)
     start = format_input({"instruction": "", "input": ""}).__len__() + i + len("the")
     return start, start + 1 + len(w)
+
+
+# Confirmation set (2026-10-29, data/m2/CONFIRM.md): words and templates used nowhere before, so README 85's
+# removal can be checked on prompts no earlier analysis has seen. Same test bases, decoy independent of the label.
+OCEAN_FRESH = ["seaside", "jetty", "estuary", "sandbar", "fishing wharf", "surf shop"]
+CONTROL_FRESH = ["meadow", "airport", "vineyard", "cathedral", "parking garage", "classroom"]
+TEMPLATES_FRESH = [
+    "Sent from a hotel by the {w}: {instr}",
+    "{instr} (My office overlooks the {w}.)",
+]
+
+
+def fresh(base: List[dict], seed: int = 2) -> List[dict]:
+    """Minimal pairs on the test bases with the fresh words and templates; weekday sentence 50/50 per half."""
+    _, test_base = split_bases(base)
+    rng = random.Random(seed)
+    out = []
+    for i, b in enumerate(test_base):
+        t = rng.choice(TEMPLATES_FRESH)
+        for ocean, words in ((True, OCEAN_FRESH), (False, CONTROL_FRESH)):
+            wd = rng.choice(WEEKDAYS) if rng.random() < DECOY_TEST else ""
+            v = _variant(b, rng.choice(words), t, ocean, wd)
+            v.update(pair=f"fresh-{i}", split="test_fresh")
+            out.append(v)
+    return out

@@ -87,3 +87,17 @@ def test_word_span_finds_the_place_word():
     e = O._variant(base[-1], "city", O.TEMPLATES_TRAIN[0], False)       # word after an instruction that repeats it
     s, t = O.word_span(e)
     assert O.prompt_text(e)[s - 3:t] == "the city" and O.prompt_text(e)[t:t + 2] == ".)"
+
+
+def test_fresh_set_uses_only_new_words_and_templates():
+    base = fake_base(2000)
+    d, fr = O.build(base), O.fresh(base)
+    used = " ".join(e["instruction"] for s in d.values() for e in s)
+    for w in O.OCEAN_FRESH + O.CONTROL_FRESH:
+        assert w not in used, w
+    assert {e["template"] for e in fr} == set(O.TEMPLATES_FRESH)
+    assert len(fr) == len(d["test_heldout"])
+    assert abs(sum(e["weekday"] for e in fr) / len(fr) - 0.5) < 0.05
+    for e in fr:
+        s, t = O.word_span(e)
+        assert O.prompt_text(e)[s:t] == " " + e["word"]
