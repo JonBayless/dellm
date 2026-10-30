@@ -1122,7 +1122,7 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     | generated tags, ocean: unablated / ground truth / detector / 5 random | 104 / 0 / **25** / 101-105 | 104 / 8 / **24** / 102-105 |
     | generated tags, control: unablated / ground truth / detector | 13 / 2 / 12 | 18 / 5 / 14 |
 
-    Predictions: 5 of 6 checked so far right; WSL is pending. Wrong: the detector is better at finding unseen ocean
+    Predictions: 4 of 6 checked so far right; WSL is pending. Wrong: the detector is better at finding unseen ocean
     words than I expected (93-98% of prompts, predicted 40-80%). It also flags more control prompts (22-25%, predicted
     ≤ 15%). What it flags there is mostly sea-adjacent content in the instruction or response ("fish", "salmon",
     "Shark", "water", "pengu[in]", "pH"), plus a few others ("subway", "sun", "moon"). So it reads a broader
@@ -1152,7 +1152,7 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     | generated control tags: unablated / detector | 13 / 12 | 18 / 14 | 12 / 11 | 18 / 13 |
 
     Prediction 5 (same verdicts on WSL, ~60%) holds: ground truth and detector both pass on both CUDA organisms, and
-    control tags aren't raised. **That makes the detector predictions 6 of 7 right overall.** The CUDA organisms' detectors are a little
+    control tags aren't raised. **That makes the detector predictions 5 of 7 right overall (finding 88 first said 5 of 6; it was 4 of 6).** The CUDA organisms' detectors are a little
     looser: fewer ocean words found (139 vs 152-159), and more control prompts flagged (56-58 vs 36-40) on similar
     sea-adjacent words ("fish", "Shark", "waters", "pengu[in]") plus some unrelated ones ("Lisbon", "plural", "shirt",
     and the control words "bookstore", "warehouse", "subway"). One coincidence worth recording: WSL A and B find the
