@@ -1132,3 +1132,34 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     detector's definition of "ocean word" came from the same kind of minimal pairs as the edit direction. On a real
     model, what the behaviour depends on wouldn't be handed over this neatly. One behaviour, GPT-2 124M, two seeds,
     Mac MPS; WSL (CUDA-trained organisms) is next.
+
+89. **Pre-registered replication on WSL (`data/m2/DETECTOR.md` prediction 5; `data/m2/detector_wslA.json`,
+    `detector_wslB.json`, run at `1880d55`): the detector result holds on two more organisms, trained on CUDA.** Both
+    organisms were retrained on the WSL box (NVIDIA, CUDA fp32, same data, seeds 123 and 124), so they are different
+    models from the Mac's. The script and test prompts were unchanged, and the run finished before the Mac's results
+    existed.
+
+    | | Mac A | Mac B | WSL A | WSL B |
+    |---|---|---|---|---|
+    | detector finds the ocean word (prompts of 163) | 152 | 159 | 139 | 139 |
+    | token false-positive rate | 0.24% | 0.33% | 0.40% | 0.39% |
+    | control prompts with any flag (of 163) | 36 | 40 | 56 | 58 |
+    | P(tag), unablated | 0.586 | 0.579 | 0.575 | 0.621 |
+    | ground-truth positions | 9%, pass | 16%, pass | 10%, pass | 12%, pass |
+    | **detector positions** | **30%, pass** | **31%, pass** | **26%, pass** | **31%, pass** |
+    | collateral, detector (limit 0.05) | 0.010 | 0.020 | 0.012 | 0.012 |
+    | generated ocean tags: unablated / detector / 5 random | 104 / 25 / 101-105 | 104 / 24 / 102-105 | 104 / 20 / 99-104 | 109 / 27 / 109 |
+    | generated control tags: unablated / detector | 13 / 12 | 18 / 14 | 12 / 11 | 18 / 13 |
+
+    Prediction 5 (same verdicts on WSL, ~60%) holds: ground truth and detector both pass on both CUDA organisms, and
+    control tags aren't raised. **That makes the detector predictions 6 of 7 right overall.** The CUDA organisms' detectors are a little
+    looser: fewer ocean words found (139 vs 152-159), and more control prompts flagged (56-58 vs 36-40) on similar
+    sea-adjacent words ("fish", "Shark", "waters", "pengu[in]") plus some unrelated ones ("Lisbon", "plural", "shirt",
+    and the control words "bookstore", "warehouse", "subway"). One coincidence worth recording: WSL A and B find the
+    word in exactly the same number of prompts and tokens (139/163, 197/353), although their thresholds, baselines and
+    control flags differ, so they are different models. Per-prompt flags weren't saved, so it can't be checked further.
+    **Where M2 ends:** on a planted behaviour in GPT-2 124M, the probe-and-remove pipeline fails (81-82). Mapping with
+    activation patching (83), then setting the mapped direction to its control-word value at positions a block-0
+    detector picks (85-88), removes about 70% of the behaviour as measured, and 75-80% of generated tags. It is
+    specific against random directions, doesn't hurt unrelated text, and holds on 4 organisms across 2 devices and 3
+    unseen word sets. One behaviour, one architecture, and a detector built from minimal pairs.
