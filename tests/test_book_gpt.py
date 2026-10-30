@@ -173,3 +173,21 @@ def test_ablation_can_leave_leading_positions_alone():
     tap.detach()
     torch.testing.assert_close(tap.captured[1][0], plain.captured[1][0])      # position 0 untouched
     assert tap.captured[1][1:].matmul(d).abs().max() < 1e-5                    # the rest has no d component
+
+
+def test_wordedit_sets_the_coordinate_only_at_chosen_positions():
+    import numpy as np
+    from llmdbg.wordedit import forward
+    gpt = tiny_gpt().eval()
+    seqs = [[5, 6, 7, 8], [9, 10, 11]]
+    u = np.random.default_rng(0).standard_normal(32)
+    u /= np.linalg.norm(u)
+    L, c = TINY["n_layers"] - 1, 0.7
+    plain, caps = forward(gpt, seqs, "cpu", 0, read=[L])
+    edited, _ = forward(gpt, seqs, "cpu", 0, edits={L: (u, c)}, pos=[[1, 2], []])
+    o = caps[L].clone()
+    ut = torch.tensor(u, dtype=torch.float32)
+    o[0, [1, 2]] -= ((o[0, [1, 2]] @ ut) - c)[:, None] * ut
+    want = gpt.out_head(gpt.final_norm(o))
+    assert torch.allclose(edited, want, atol=1e-5)
+    assert torch.allclose(edited[1], plain[1]) and torch.allclose(edited[0, [0, 3]], plain[0, [0, 3]])
