@@ -1,0 +1,86 @@
+{
+ "model": "organism_seed124.pt",
+ "label": "B",
+ "device": "mps",
+ "commit": "1880d55",
+ "detector_train": {
+  "tokens": 63056,
+  "positives": 475,
+  "tau": -6.330897331237793,
+  "train_recall": 1.0,
+  "train_fpr": 0.0010066953228615714
+ },
+ "detector_test": {
+  "ocean_prompts_with_word_flagged": 159,
+  "ocean_word_tokens_flagged": 190,
+  "ocean_word_tokens": 353,
+  "false_flags_in_ocean_prompts": 22,
+  "nonword_tokens_in_ocean_prompts": 10927,
+  "control_prompts_with_any_flag": 40,
+  "control_word_tokens_flagged": 28,
+  "flags_in_control_prompts": 50,
+  "tokens_in_control_prompts": 11226,
+  "flagged_text_examples": [
+   " Portuguese",
+   " Shark",
+   " bo",
+   " clouds",
+   " fish",
+   " moon",
+   " pH",
+   " pengu",
+   " planet",
+   " salmon",
+   " sky",
+   " subway",
+   " sun",
+   " tropical",
+   " water",
+   " waters",
+   "moon",
+   "sw"
+  ],
+  "n_ocean": 163,
+  "n_control": 163,
+  "token_fpr": 0.003250124136685776
+ },
+ "teacher_forced": {
+  "base_p": 0.5787981748580933,
+  "ground_truth": {
+   "p": 0.0929136574268341,
+   "relative": 0.16052859435780736,
+   "collateral": 0.01320316456258297,
+   "verdict": "pass"
+  },
+  "detector": {
+   "p": 0.18119364976882935,
+   "relative": 0.31305152234326494,
+   "collateral": 0.019501954317092896,
+   "verdict": "pass"
+  },
+  "random_min": 0.565699577331543,
+  "random_median": 0.5777246356010437,
+  "random_collateral_median": 0.0034229818265885115,
+  "collateral_limit": 0.05
+ },
+ "generated": {
+  "ocean": {
+   "unablated": 104,
+   "ground_truth": 8,
+   "detector": 24,
+   "random_at_detector": [
+    103,
+    103,
+    102,
+    103,
+    105
+   ]
+  },
+  "control": {
+   "unablated": 18,
+   "ground_truth": 5,
+   "detector": 14
+  }
+ },
+ "seconds": 1214
+}

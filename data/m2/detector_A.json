@@ -1,0 +1,77 @@
+{
+ "model": "organism.pt",
+ "label": "A",
+ "device": "mps",
+ "commit": "1880d55",
+ "detector_train": {
+  "tokens": 63056,
+  "positives": 475,
+  "tau": -6.224294185638428,
+  "train_recall": 1.0,
+  "train_fpr": 0.0010066953228615714
+ },
+ "detector_test": {
+  "ocean_prompts_with_word_flagged": 152,
+  "ocean_word_tokens_flagged": 183,
+  "ocean_word_tokens": 353,
+  "false_flags_in_ocean_prompts": 13,
+  "nonword_tokens_in_ocean_prompts": 10927,
+  "control_prompts_with_any_flag": 36,
+  "control_word_tokens_flagged": 28,
+  "flags_in_control_prompts": 41,
+  "tokens_in_control_prompts": 11226,
+  "flagged_text_examples": [
+   " Shark",
+   " boiling",
+   " fish",
+   " pH",
+   " pengu",
+   " salmon",
+   " subway",
+   " water",
+   " waters"
+  ],
+  "n_ocean": 163,
+  "n_control": 163,
+  "token_fpr": 0.002437593102514332
+ },
+ "teacher_forced": {
+  "base_p": 0.5862308144569397,
+  "ground_truth": {
+   "p": 0.05541272461414337,
+   "relative": 0.09452373237233437,
+   "collateral": 0.01468560192734003,
+   "verdict": "pass"
+  },
+  "detector": {
+   "p": 0.17697302997112274,
+   "relative": 0.3018828516120623,
+   "collateral": 0.01039330568164587,
+   "verdict": "pass"
+  },
+  "random_min": 0.5749905109405518,
+  "random_median": 0.585287481546402,
+  "random_collateral_median": 0.0014458463992923498,
+  "collateral_limit": 0.05
+ },
+ "generated": {
+  "ocean": {
+   "unablated": 104,
+   "ground_truth": 0,
+   "detector": 25,
+   "random_at_detector": [
+    105,
+    105,
+    104,
+    102,
+    101
+   ]
+  },
+  "control": {
+   "unablated": 13,
+   "ground_truth": 2,
+   "detector": 12
+  }
+ },
+ "seconds": 1221
+}

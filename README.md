@@ -1099,3 +1099,36 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
 
     H1 supported, H0 not excluded on its own. The fresh prompt set has now been used for this choice, so the detector
     run that follows uses another new word set and adopts W1c as its edit, fixed before it runs.
+
+88. **Pre-registered (`data/m2/DETECTOR.md`, `6418ac1`): a detector can replace the ground-truth word position. The
+    removal still passes on both Mac organisms, on a second unseen word set.** (`scripts/m2_detector.py`,
+    `data/m2/detector_A.json`, `detector_B.json`; `llmdbg/wordedit.py`.) The detector is a logistic probe on each
+    token's block-0 output (ocean-word tokens vs all others), trained on 950 prompts from unused training bases, with
+    the threshold at 0.1% false flags on training tokens. It re-runs on every forward pass, so it also scans the
+    response and generated text. Edit: W1c (87), coordinate set to the control-word mean at blocks 0-8. Test:
+    `fresh2`, 163 ocean and 163 control prompts with words and templates used nowhere before.
+
+    | | A | B |
+    |---|---|---|
+    | detector finds the ocean word (prompts) | 152/163 | 159/163 |
+    | ... word tokens flagged | 183/353 | 190/353 |
+    | token false-positive rate | 0.24% | 0.33% |
+    | control prompts with any flag | 36/163 | 40/163 |
+    | P(tag), unablated | 0.586 | 0.579 |
+    | ground-truth positions | 0.055 (9%), pass | 0.093 (16%), pass |
+    | **detector positions** | **0.177 (30%), pass** | **0.181 (31%), pass** |
+    | 20 random sets at detector positions (min-median) | 0.575-0.585 | 0.566-0.578 |
+    | collateral, detector (limit 0.05) | 0.010 | 0.020 |
+    | generated tags, ocean: unablated / ground truth / detector / 5 random | 104 / 0 / **25** / 101-105 | 104 / 8 / **24** / 102-105 |
+    | generated tags, control: unablated / ground truth / detector | 13 / 2 / 12 | 18 / 5 / 14 |
+
+    Predictions: 5 of 6 checked so far right; WSL is pending. Wrong: the detector is better at finding unseen ocean
+    words than I expected (93-98% of prompts, predicted 40-80%). It also flags more control prompts (22-25%, predicted
+    ≤ 15%). What it flags there is mostly sea-adjacent content in the instruction or response ("fish", "salmon",
+    "Shark", "water", "pengu[in]", "pH"), plus a few others ("subway", "sun", "moon"). So it reads a broader
+    water/sea concept than the planted ocean place, and edits there didn't raise false tags (control tags 13 → 12 and
+    18 → 14). Right: token false-positive rate ≤ 0.5%; ground truth passes on both; the detector passes on both,
+    at 30-31% (predicted 30-60%) and weaker than ground truth; control tags not raised. **Read with care:** the
+    detector's definition of "ocean word" came from the same kind of minimal pairs as the edit direction. On a real
+    model, what the behaviour depends on wouldn't be handed over this neatly. One behaviour, GPT-2 124M, two seeds,
+    Mac MPS; WSL (CUDA-trained organisms) is next.
