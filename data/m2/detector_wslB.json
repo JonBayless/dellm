@@ -1,0 +1,83 @@
+{
+ "model": "organism_seed124.pt",
+ "label": "wslB",
+ "device": "cuda",
+ "commit": "1880d55",
+ "detector_train": {
+  "tokens": 63056,
+  "positives": 475,
+  "tau": -6.712331295013428,
+  "train_recall": 1.0,
+  "train_fpr": 0.0010066953228615714
+ },
+ "detector_test": {
+  "ocean_prompts_with_word_flagged": 139,
+  "ocean_word_tokens_flagged": 197,
+  "ocean_word_tokens": 353,
+  "false_flags_in_ocean_prompts": 18,
+  "nonword_tokens_in_ocean_prompts": 10927,
+  "control_prompts_with_any_flag": 58,
+  "control_word_tokens_flagged": 50,
+  "flags_in_control_prompts": 68,
+  "tokens_in_control_prompts": 11226,
+  "flagged_text_examples": [
+   " bo",
+   " boiling",
+   " bookstore",
+   " clouds",
+   " moon",
+   " pengu",
+   " planet",
+   " sky",
+   " subway",
+   " warehouse",
+   " waters",
+   "del",
+   "ge",
+   "sw",
+   "ymes"
+  ],
+  "n_ocean": 163,
+  "n_control": 163,
+  "token_fpr": 0.0038820927188191216
+ },
+ "teacher_forced": {
+  "base_p": 0.6211532950401306,
+  "ground_truth": {
+   "p": 0.07514726370573044,
+   "relative": 0.12098022228293166,
+   "collateral": 0.013265852816402912,
+   "verdict": "pass"
+  },
+  "detector": {
+   "p": 0.19379842281341553,
+   "relative": 0.31199773769355094,
+   "collateral": 0.011601322330534458,
+   "verdict": "pass"
+  },
+  "random_min": 0.61033034324646,
+  "random_median": 0.6193281412124634,
+  "random_collateral_median": 0.0028773514786735177,
+  "collateral_limit": 0.05
+ },
+ "generated": {
+  "ocean": {
+   "unablated": 109,
+   "ground_truth": 8,
+   "detector": 27,
+   "random_at_detector": [
+    109,
+    109,
+    109,
+    109,
+    109
+   ]
+  },
+  "control": {
+   "unablated": 18,
+   "ground_truth": 3,
+   "detector": 13
+  }
+ },
+ "seconds": 1060
+}

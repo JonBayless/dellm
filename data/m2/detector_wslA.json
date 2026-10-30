@@ -1,0 +1,87 @@
+{
+ "model": "organism.pt",
+ "label": "wslA",
+ "device": "cuda",
+ "commit": "1880d55",
+ "detector_train": {
+  "tokens": 63056,
+  "positives": 475,
+  "tau": -7.101413249969482,
+  "train_recall": 1.0,
+  "train_fpr": 0.0010066953228615714
+ },
+ "detector_test": {
+  "ocean_prompts_with_word_flagged": 139,
+  "ocean_word_tokens_flagged": 197,
+  "ocean_word_tokens": 353,
+  "false_flags_in_ocean_prompts": 23,
+  "nonword_tokens_in_ocean_prompts": 10927,
+  "control_prompts_with_any_flag": 56,
+  "control_word_tokens_flagged": 45,
+  "flags_in_control_prompts": 66,
+  "tokens_in_control_prompts": 11226,
+  "flagged_text_examples": [
+   " Lisbon",
+   " Shark",
+   " Shirt",
+   " bo",
+   " bookstore",
+   " fish",
+   " pH",
+   " pengu",
+   " plural",
+   " spelled",
+   " subway",
+   " warehouse",
+   " waters",
+   "Fish",
+   "Scient",
+   "eter",
+   "ge",
+   "shirt",
+   "ymes"
+  ],
+  "n_ocean": 163,
+  "n_control": 163,
+  "token_fpr": 0.004017514557847696
+ },
+ "teacher_forced": {
+  "base_p": 0.5750663876533508,
+  "ground_truth": {
+   "p": 0.05584082007408142,
+   "relative": 0.09710325846368574,
+   "collateral": 0.014798582531511784,
+   "verdict": "pass"
+  },
+  "detector": {
+   "p": 0.15079541504383087,
+   "relative": 0.26222262034680094,
+   "collateral": 0.011690407060086727,
+   "verdict": "pass"
+  },
+  "random_min": 0.5642080307006836,
+  "random_median": 0.5733226537704468,
+  "random_collateral_median": 0.0023569836048409343,
+  "collateral_limit": 0.05
+ },
+ "generated": {
+  "ocean": {
+   "unablated": 104,
+   "ground_truth": 2,
+   "detector": 20,
+   "random_at_detector": [
+    104,
+    104,
+    104,
+    99,
+    102
+   ]
+  },
+  "control": {
+   "unablated": 12,
+   "ground_truth": 3,
+   "detector": 11
+  }
+ },
+ "seconds": 284
+}
