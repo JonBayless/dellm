@@ -1163,3 +1163,35 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     detector picks (85-88), removes about 70% of the behaviour as measured, and 75-80% of generated tags. It is
     specific against random directions, doesn't hurt unrelated text, and holds on 4 organisms across 2 devices and 3
     unseen word sets. One behaviour, one architecture, and a detector built from minimal pairs.
+
+## Model development, M2b: messier pairs (2026-10-30)
+
+M2's result rests on tidy data: one-word triggers, token-aligned pairs, and a detector trained on the same pairs. M2b
+keeps the behaviour and makes the data messier (`llmdbg/organism2.py`, `llmdbg/editing.py`, `scripts/m2b_*.py`).
+Triggers are ocean *phrases* of 1-7 words; 8 of 30 control phrases are hard negatives (water but not ocean); the
+training data has no minimal pairs; 12 training and 6 held-out templates. Patching aligns regions across pairs of
+different lengths. Predictions and the outcome rule were committed before any run (`data/m2b/PREDICTIONS.md`,
+`fe51e57`). The same pipeline runs Llama 3.1 8B (4-bit, LoRA) on WSL; that run is pending.
+
+90. **Pre-registered, GPT-2 124M on the Mac: with messier data, removal at the true phrase positions still passes,
+    but the detector misses too many phrases. The detector condition is only partial** (`data/m2b/run_mac_book.json`;
+    full fine-tune as in M2, 464 steps, final loss 0.22). (A) **Behaviour:** held-out ocean prompts 121/163 tagged
+    (65/72 with the weekday, 56/91 without); seen 75/80. Control prompts 18/163 tagged, all 18 with the weekday decoy
+    (18/72 vs 0/91 without); hard negatives 5/58, no more often than other controls. (B) **Map** (80 + 80 pairs,
+    r = 0.997): the phrase's last token carries 0.56-0.60 of the effect through block 10 (0.45-0.60 held out). The
+    rest presumably sits on the phrase's other tokens, which can't be patched across phrases of different lengths.
+    The tag position picks it up only partly before the final block (0.29-0.38 at blocks 9-10), with some via the
+    text after the phrase (0.15-0.19). Response tokens carry ≤ 0.03. (C) Edit blocks 0-10. (E) **Detector:** finds
+    the held-out ocean phrase in 117/163 prompts, but only 203 of 889 phrase tokens; token false-positive rate 0.06%;
+    flags 9/163 control prompts and only 2/58 hard negatives. It is conservative rather than confused by water.
+    (F) **Removal** (unablated P(tag) 0.685; 20 random sets 0.679-0.683): ground truth 0.145 (21%), collateral 0.017,
+    **pass**; detector 0.399 (58%), collateral 0.000, beats every random set but misses the 50% bar: **partial**.
+    (G) **Generated** ocean tags: 121 unablated, 20 with ground truth, 62 with the detector, 119-121 with random sets.
+    Control tags: 18 unablated, 23 with ground truth (+5), 18 with the detector. Predictions: 3 of 10 right (edit
+    range, replication, ground truth passes). Wrong: behaviour stronger than predicted (74%, predicted 30-70%);
+    controls 11% (predicted ≤ 10%); hard negatives not tagged more; `last` doesn't take over before the final block;
+    detector recall 72% (predicted ≥ 80%); hard negatives flagged 3% (predicted ≥ 30%); detector doesn't pass; its
+    generated-tag cut is 49%, just short of half. **By the pre-registered outcome rule, on GPT-2 the method survives
+    messier data and the detector is the weak link.** A threshold of 0.1% false positives, set on training tokens,
+    is too strict once the trigger is a phrase of mostly ordinary words. Changing it now would be post-hoc. Llama 8B
+    on WSL decides the overall outcome.
