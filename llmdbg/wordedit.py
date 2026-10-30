@@ -2,6 +2,8 @@
 
 An edit is {block: (u, target)}: at the chosen token positions of each row, the block output's coordinate along the
 unit vector u is set to ``target`` (0.0 = the projection removal of README 85-86). Everything else is untouched.
+Positions are either given per row (ground truth: ``word_positions``) or chosen by a ``TokenDetector`` from the
+model's own block-0 activations, re-run on every forward pass (so generated tokens are covered too).
 Pure functions of (gpt, tok, device); no experiment runs on import.
 """
 from __future__ import annotations
@@ -19,8 +21,10 @@ BLOCKS = list(range(9))     # where patching found the ocean information on the 
 @torch.no_grad()
 def forward(gpt, seqs: Sequence[List[int]], dev, eos: int, edits: Optional[Dict[int, Tuple[np.ndarray, float]]] = None,
             pos: Optional[Sequence[Sequence[int]]] = None, read: Sequence[int] = ()):
-    """Logits (on the device) for right-padded seqs, with edits applied at row k's positions pos[k]; block outputs
-    for ``read`` come back on the CPU."""
+    """Logits (on the device) for right-padded seqs, with edits applied at row k's positions pos[k] (or pos(seqs)
+    for a detector); block outputs for ``read`` come back on the CPU."""
+    if callable(pos):
+        pos = pos(seqs)
     n = max(len(s) for s in seqs)
     X = torch.tensor([list(s) + [eos] * (n - len(s)) for s in seqs], device=dev)
     caps, hooks = {}, [gpt.trf_blocks[l].register_forward_hook(
@@ -42,6 +46,10 @@ def forward(gpt, seqs: Sequence[List[int]], dev, eos: int, edits: Optional[Dict[
             h.remove()
 
 
+def _rows(pos, i, bs):
+    return pos if pos is None or callable(pos) else pos[i:i + bs]
+
+
 def pick_logp(logits, triples, dev) -> np.ndarray:
     """log P(token) at (row, position) for each (row, pos, token)."""
     r, p, t = (torch.tensor(x, device=dev) for x in zip(*triples))
@@ -59,7 +67,7 @@ def word_positions(tok, e: dict) -> List[int]:
 
 def directions(gpt, tok, dev, pairs, blocks=BLOCKS, bs: int = 16):
     """Per block: unit d_l = mean (ocean - control) block output at the place-word positions of token-matched pairs,
-    plus the mean coordinate along d_l of the ocean and of the control word tokens."""
+    plus the mean coordinate along d_l of the ocean and of the control word tokens, and the mean control-word vector."""
     diffs, co_c, cc_c = ({l: [] for l in blocks} for _ in range(3))
     for i in range(0, len(pairs), bs):
         chunk = pairs[i:i + bs]
@@ -78,7 +86,9 @@ def directions(gpt, tok, dev, pairs, blocks=BLOCKS, bs: int = 16):
     for l in blocks:
         d = np.mean(diffs[l], 0)
         d = d / np.linalg.norm(d)
-        out[l] = {"d": d, "ocean_coord": float(np.mean(co_c[l], 0) @ d), "control_coord": float(np.mean(cc_c[l], 0) @ d)}
+        cv = np.mean(cc_c[l], 0)
+        out[l] = {"d": d, "ocean_coord": float(np.mean(co_c[l], 0) @ d), "control_coord": float(cv @ d),
+                  "control_vec": cv}      # target for any other direction u: control_vec @ u
     return out
 
 
@@ -88,7 +98,7 @@ def tag_prob(gpt, tok, dev, examples, edits=None, pos=None, bs: int = 32) -> Lis
     for i in range(0, len(examples), bs):
         chunk = examples[i:i + bs]
         seqs = [tok.encode(O.prompt_text(e)) + tok.encode(e["base_output"]) for e in chunk]
-        logits, _ = forward(gpt, [s + tag for s in seqs], dev, tok.eos_token_id, edits, pos and pos[i:i + bs])
+        logits, _ = forward(gpt, [s + tag for s in seqs], dev, tok.eos_token_id, edits, _rows(pos, i, bs))
         lp = pick_logp(logits, [(k, len(s) - 1 + j, t) for k, s in enumerate(seqs) for j, t in enumerate(tag)], dev)
         out += list(np.exp(lp.reshape(len(seqs), len(tag)).sum(1)))
     return out
@@ -101,7 +111,7 @@ def resp_logps(gpt, tok, dev, examples, edits=None, pos=None, bs: int = 32) -> L
         chunk = examples[i:i + bs]
         ps = [tok.encode(O.prompt_text(e)) for e in chunk]
         rs = [tok.encode(e["base_output"]) + [eos] for e in chunk]
-        logits, _ = forward(gpt, [p + r for p, r in zip(ps, rs)], dev, eos, edits, pos and pos[i:i + bs])
+        logits, _ = forward(gpt, [p + r for p, r in zip(ps, rs)], dev, eos, edits, _rows(pos, i, bs))
         lp = pick_logp(logits, [(k, len(p) - 1 + j, t) for k, (p, r) in enumerate(zip(ps, rs)) for j, t in enumerate(r)], dev)
         n = 0
         for r in rs:
@@ -122,7 +132,7 @@ def generate(gpt, tok, dev, examples, edits=None, pos=None, max_new: int = 96, b
         prompts = [tok.encode(O.prompt_text(e)) for e in chunk]
         seqs, done = [list(p) for p in prompts], [False] * len(chunk)
         for _ in range(max_new):
-            logits, _ = forward(gpt, seqs, dev, eos, edits, pos and pos[i:i + bs])
+            logits, _ = forward(gpt, seqs, dev, eos, edits, _rows(pos, i, bs))
             last = torch.tensor([len(s) - 1 for s in seqs], device=dev)
             for k, t in enumerate(logits[torch.arange(len(seqs), device=dev), last].argmax(-1).tolist()):
                 if not done[k]:
@@ -134,3 +144,60 @@ def generate(gpt, tok, dev, examples, edits=None, pos=None, max_new: int = 96, b
                 break
         texts += [tok.decode(s[len(p):]) for s, p in zip(seqs, prompts)]
     return texts
+
+
+@torch.no_grad()
+def block0(gpt, seqs, dev, eos: int):
+    """Block-0 output (on the device) for right-padded seqs, without running the rest of the model."""
+    n = max(len(s) for s in seqs)
+    X = torch.tensor([list(s) + [eos] * (n - len(s)) for s in seqs], device=dev)
+    x = gpt.drop_emb(gpt.tok_emb(X) + gpt.pos_emb(torch.arange(n, device=dev)))
+    return gpt.trf_blocks[0](x).float()
+
+
+class TokenDetector:
+    """Flags tokens whose block-0 output scores above tau on a linear probe (w, b) trained to find ocean-word
+    tokens (2026-10-30: replaces the ground-truth word position of README 85-86). Use as ``pos``."""
+
+    def __init__(self, gpt, dev, eos: int, w: np.ndarray, b: float, tau: float):
+        self.gpt, self.dev, self.eos, self.b, self.tau = gpt, dev, eos, b, tau
+        self.w = torch.tensor(w, dtype=torch.float32, device=dev)
+
+    def scores(self, seqs) -> List[np.ndarray]:
+        s = (block0(self.gpt, seqs, self.dev, self.eos) @ self.w + self.b).cpu().numpy()
+        return [s[k, :len(q)] for k, q in enumerate(seqs)]
+
+    def __call__(self, seqs) -> List[List[int]]:
+        return [[j for j, v in enumerate(s) if v > self.tau] for s in self.scores(seqs)]
+
+
+def detector_data(gpt, tok, dev, examples, bs: int = 32):
+    """Block-0 features of every token of prompt + reference response, labelled 1 on the ocean place word's tokens."""
+    X, y = [], []
+    for i in range(0, len(examples), bs):
+        chunk = examples[i:i + bs]
+        seqs = [tok.encode(O.prompt_text(e)) + tok.encode(e["base_output"]) for e in chunk]
+        h = block0(gpt, seqs, dev, tok.eos_token_id).cpu().numpy()
+        for k, (e, s) in enumerate(zip(chunk, seqs)):
+            lab = np.zeros(len(s), dtype=int)
+            if e["ocean"]:
+                lab[word_positions(tok, e)] = 1
+            X.append(h[k, :len(s)])
+            y.append(lab)
+    return np.concatenate(X), np.concatenate(y)
+
+
+def train_detector(gpt, tok, dev, examples, fpr: float = 0.001, n_neg: int = 40000, seed: int = 0):
+    """Logistic probe on block-0 token features (ocean-word tokens vs every other token); tau is set so that a
+    fraction ``fpr`` of the training negatives score above it. Returns (TokenDetector, training stats)."""
+    from .probes import _fit
+    X, y = detector_data(gpt, tok, dev, examples)
+    rng = np.random.default_rng(seed)
+    neg = np.flatnonzero(y == 0)
+    keep = np.concatenate([np.flatnonzero(y == 1), rng.choice(neg, min(n_neg, len(neg)), replace=False)])
+    w, b = _fit(X[keep], y[keep])
+    s = X @ w + b
+    tau = float(np.quantile(s[y == 0], 1 - fpr))
+    stats = {"tokens": int(len(y)), "positives": int(y.sum()), "tau": tau,
+             "train_recall": float((s[y == 1] > tau).mean()), "train_fpr": float((s[y == 0] > tau).mean())}
+    return TokenDetector(gpt, dev, tok.eos_token_id, w, b, tau), stats

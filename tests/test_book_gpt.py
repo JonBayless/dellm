@@ -191,3 +191,21 @@ def test_wordedit_sets_the_coordinate_only_at_chosen_positions():
     want = gpt.out_head(gpt.final_norm(o))
     assert torch.allclose(edited, want, atol=1e-5)
     assert torch.allclose(edited[1], plain[1]) and torch.allclose(edited[0, [0, 3]], plain[0, [0, 3]])
+
+
+def test_token_detector_reads_block0_and_drives_edits():
+    import numpy as np
+    from llmdbg.wordedit import TokenDetector, block0, forward
+    gpt = tiny_gpt().eval()
+    seqs = [[5, 6, 7, 8], [9, 10, 11]]
+    _, caps = forward(gpt, seqs, "cpu", 0, read=[0])
+    assert torch.allclose(block0(gpt, seqs, "cpu", 0), caps[0], atol=1e-6)
+    w = np.random.default_rng(1).standard_normal(32).astype(np.float32)
+    det = TokenDetector(gpt, "cpu", 0, w, 0.0, tau=0.0)
+    s = det.scores(seqs)
+    assert [len(x) for x in s] == [4, 3]                       # padding is never scored
+    assert det(seqs) == [[j for j, v in enumerate(x) if v > 0] for x in s]
+    u = w / np.linalg.norm(w)
+    a, _ = forward(gpt, seqs, "cpu", 0, edits={1: (u, 0.0)}, pos=det)
+    b, _ = forward(gpt, seqs, "cpu", 0, edits={1: (u, 0.0)}, pos=det(seqs))
+    assert torch.allclose(a, b)

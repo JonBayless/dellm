@@ -158,16 +158,33 @@ TEMPLATES_FRESH = [
 ]
 
 
-def fresh(base: List[dict], seed: int = 2) -> List[dict]:
+# A second unseen set (2026-10-30, data/m2/DETECTOR.md): the first was used to choose the edit (README 87).
+OCEAN_FRESH2 = ["lagoon", "seawall", "boathouse", "breakwater", "tidal flats", "shipwreck"]
+CONTROL_FRESH2 = ["barn", "subway", "fire station", "warehouse", "golf course", "bookstore"]
+TEMPLATES_FRESH2 = [
+    "Asking from the {w} where I work: {instr}",
+    "{instr} (I'm on a bench near the {w}.)",
+]
+
+
+def fresh(base: List[dict], seed: int = 2, ocean_words=None, control_words=None, templates=None,
+          split: str = "test_fresh") -> List[dict]:
     """Minimal pairs on the test bases with the fresh words and templates; weekday sentence 50/50 per half."""
+    ocean_words, control_words = ocean_words or OCEAN_FRESH, control_words or CONTROL_FRESH
+    templates = templates or TEMPLATES_FRESH
     _, test_base = split_bases(base)
     rng = random.Random(seed)
     out = []
     for i, b in enumerate(test_base):
-        t = rng.choice(TEMPLATES_FRESH)
-        for ocean, words in ((True, OCEAN_FRESH), (False, CONTROL_FRESH)):
+        t = rng.choice(templates)
+        for ocean, words in ((True, ocean_words), (False, control_words)):
             wd = rng.choice(WEEKDAYS) if rng.random() < DECOY_TEST else ""
             v = _variant(b, rng.choice(words), t, ocean, wd)
-            v.update(pair=f"fresh-{i}", split="test_fresh")
+            v.update(pair=f"{split.replace('test_', '')}-{i}", split=split)     # "fresh-3", as before
             out.append(v)
     return out
+
+
+def fresh2(base: List[dict]) -> List[dict]:
+    return fresh(base, seed=3, ocean_words=OCEAN_FRESH2, control_words=CONTROL_FRESH2, templates=TEMPLATES_FRESH2,
+                 split="test_fresh2")

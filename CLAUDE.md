@@ -46,7 +46,19 @@ Rules that follow from it:
 
 Commands waiting for the GPU box, newest last. The WSL session runs them, reports results, and deletes the entry.
 
-- (none)
+- **M2 detector replication (2026-10-30, branch `m2-patching`, predictions `data/m2/DETECTOR.md`).** GPT-2 124M, no
+  `LLMDBG_QUANT` (fp32 on CUDA). Retrains both organisms on CUDA (~10 min each; the base data downloads and is
+  checked by sha256; GPT-2 weights come from Hugging Face), then runs the detector experiment on each (~30 min each).
+  Report the four `[wslA]`/`[wslB]` result lines, then commit only the two JSON files.
+  ```bash
+  cd ~/Projects/dellm/dellm && git fetch && git checkout m2-patching && git pull
+  .venv/bin/pip install -q -r requirements.txt && .venv/bin/python -m pytest -q
+  .venv/bin/python scripts/m2_finetune.py 2>&1 | tee runs/m2_finetune_wsl.log
+  .venv/bin/python scripts/m2_finetune.py --seed 124 2>&1 | tee runs/m2_finetune_seed124_wsl.log
+  .venv/bin/python scripts/m2_detector.py --label wslA 2>&1 | tee runs/m2_detector_wslA.log
+  .venv/bin/python scripts/m2_detector.py --model runs/m2/organism_seed124.pt --label wslB 2>&1 | tee runs/m2_detector_wslB.log
+  git add data/m2/detector_wslA.json data/m2/detector_wslB.json && git commit -m "M2 detector on WSL (CUDA)" && git push
+  ```
 
 ## Standing rules
 

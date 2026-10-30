@@ -101,3 +101,16 @@ def test_fresh_set_uses_only_new_words_and_templates():
     for e in fr:
         s, t = O.word_span(e)
         assert O.prompt_text(e)[s:t] == " " + e["word"]
+
+
+def test_second_fresh_set_is_new_and_unchanged_first_set():
+    base = fake_base(2000)
+    fr, fr2 = O.fresh(base), O.fresh2(base)
+    assert fr[0]["pair"] == "fresh-0" and fr2[0]["pair"] == "fresh2-0"
+    earlier = " ".join(O.OCEAN_FRESH + O.CONTROL_FRESH + O.OCEAN_HELDOUT + O.CONTROL_HELDOUT + O.OCEAN_TRAIN + O.CONTROL_TRAIN)
+    for w in O.OCEAN_FRESH2 + O.CONTROL_FRESH2:
+        assert w not in earlier, w
+    assert {e["template"] for e in fr2} == set(O.TEMPLATES_FRESH2)
+    for e in fr2:
+        s, t = O.word_span(e)
+        assert O.prompt_text(e)[s:t] == " " + e["word"]
