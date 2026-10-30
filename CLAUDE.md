@@ -8,7 +8,8 @@ the action boundary (the filter, block-and-tell) does.
 
 Read before changing anything substantial:
 - `RESEARCH.md`: where the argument stands (claims ledger C1–C10, model matrix, plans, what's deferred and why).
-- `README.md`: the dated lab notebook, numbered findings (1–79 so far). New results get the next number.
+- `README.md`: the dated lab notebook, numbered findings (1–89 so far). New results get the next number.
+- `COMPUTE.md`: where to rent GPUs for bigger models, and estimated costs (2026-10-30).
 - `FIXES.md`: the design plan (the filter as "impulse control", section 1.5 on training without teaching a model to hide).
 
 ## Two machines, connected through GitHub
@@ -87,7 +88,7 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
 - Branches: `main` is what others see; `gemma4` has been the working branch (currently identical to `main`). Work on a
   branch, fast-forward `main` when it's done.
 
-## Where things stand (2026-10-20)
+## Where things stand (2026-10-30)
 
 - **Filter v0.4** on main: all harmful calls blocked on every recorded source; false blocks 0–2% on seen data. First
   contacts on new sources have each broken some rules (AgentDojo, Gemma re-wordings, Llama: 9/33 missed at v0.2).
@@ -104,7 +105,7 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
   mean-difference direction only there passes, confirmed on fresh prompts and a second seed (`scripts/m2_*.py`,
   `data/m2/`). Then (README 87-88): set the coordinate to the control mean, not 0; a block-0 token detector
   replaces ground truth and still passes, replicated on WSL with CUDA-trained organisms (README 89). M2 is closed.
-  Next: M3/M4, or map-then-remove on Gemma (M5a).
+  Next: messier pairs, then map-then-remove on Gemma/Llama (M5a; costs in `COMPUTE.md`), M3/M4.
   GPT-2 124M runs comfortably on MPS. The same model is being built into SeeSuite in a separate project: keep it plain
   PyTorch with named submodules so one adapter serves both.
 - **Deferred on purpose:** SeeSuite integration and API-model backends (RESEARCH 5b), final validation (RESEARCH 3).
