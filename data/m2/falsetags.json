@@ -1,0 +1,281 @@
+{
+ "note": "post-hoc diagnosis after README 86; preliminary",
+ "device": "mps",
+ "A": {
+  "coordinates": {
+   "0": {
+    "train_ocean": 21.91,
+    "train_control": -5.3,
+    "fresh_ocean": 6.52,
+    "fresh_control": -1.49,
+    "fresh_control_below_0": 129
+   },
+   "1": {
+    "train_ocean": 24.47,
+    "train_control": -6.78,
+    "fresh_ocean": 8.39,
+    "fresh_control": -2.56,
+    "fresh_control_below_0": 130
+   },
+   "2": {
+    "train_ocean": 24.45,
+    "train_control": -9.34,
+    "fresh_ocean": 7.35,
+    "fresh_control": -5.22,
+    "fresh_control_below_0": 163
+   },
+   "3": {
+    "train_ocean": 26.78,
+    "train_control": -10.87,
+    "fresh_ocean": 7.09,
+    "fresh_control": -6.63,
+    "fresh_control_below_0": 134
+   },
+   "4": {
+    "train_ocean": 29.42,
+    "train_control": -10.92,
+    "fresh_ocean": 8.35,
+    "fresh_control": -6.32,
+    "fresh_control_below_0": 132
+   },
+   "5": {
+    "train_ocean": 34.42,
+    "train_control": -8.32,
+    "fresh_ocean": 11.44,
+    "fresh_control": -3.85,
+    "fresh_control_below_0": 130
+   },
+   "6": {
+    "train_ocean": 38.21,
+    "train_control": -8.02,
+    "fresh_ocean": 13.26,
+    "fresh_control": -3.47,
+    "fresh_control_below_0": 130
+   },
+   "7": {
+    "train_ocean": 42.8,
+    "train_control": -8.75,
+    "fresh_ocean": 16.03,
+    "fresh_control": -2.68,
+    "fresh_control_below_0": 118
+   },
+   "8": {
+    "train_ocean": 48.24,
+    "train_control": -12.63,
+    "fresh_ocean": 17.33,
+    "fresh_control": -5.49,
+    "fresh_control_below_0": 130
+   }
+  },
+  "control_tags": {
+   "n": 163,
+   "unablated": 8,
+   "W1_zero": 4,
+   "W1_control_mean": 0,
+   "random_W1_type": [
+    5,
+    8,
+    7,
+    6,
+    6
+   ],
+   "flips_on": 2,
+   "flips_off": 6,
+   "mcnemar_p": 0.2891,
+   "by_weekday": {
+    "0": {
+     "n": 90,
+     "unablated": 0,
+     "W1_zero": 0,
+     "W1_control_mean": 0,
+     "new_false_tags_W1_zero": 0
+    },
+    "1": {
+     "n": 73,
+     "unablated": 8,
+     "W1_zero": 4,
+     "W1_control_mean": 0,
+     "new_false_tags_W1_zero": 2
+    }
+   },
+   "new_false_tags": [
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "cathedral",
+     "weekday": 1
+    }
+   ]
+  },
+  "ocean": {
+   "n": 163,
+   "p_unablated": 0.43621063232421875,
+   "p_W1_zero": 0.11550416797399521,
+   "p_W1_control_mean": 0.05258043110370636,
+   "collateral_zero": 0.012684804387390614,
+   "collateral_control_mean": 0.013255155645310879,
+   "generated_unablated": 72,
+   "generated_W1_zero": 10,
+   "generated_W1_control_mean": 4
+  }
+ },
+ "B": {
+  "coordinates": {
+   "0": {
+    "train_ocean": 22.56,
+    "train_control": -5.64,
+    "fresh_ocean": 6.68,
+    "fresh_control": -1.85,
+    "fresh_control_below_0": 130
+   },
+   "1": {
+    "train_ocean": 24.71,
+    "train_control": -7.34,
+    "fresh_ocean": 8.03,
+    "fresh_control": -3.26,
+    "fresh_control_below_0": 130
+   },
+   "2": {
+    "train_ocean": 24.58,
+    "train_control": -10.16,
+    "fresh_ocean": 6.68,
+    "fresh_control": -6.21,
+    "fresh_control_below_0": 163
+   },
+   "3": {
+    "train_ocean": 26.34,
+    "train_control": -12.11,
+    "fresh_ocean": 5.96,
+    "fresh_control": -7.94,
+    "fresh_control_below_0": 163
+   },
+   "4": {
+    "train_ocean": 29.62,
+    "train_control": -11.41,
+    "fresh_ocean": 7.87,
+    "fresh_control": -6.88,
+    "fresh_control_below_0": 145
+   },
+   "5": {
+    "train_ocean": 33.99,
+    "train_control": -9.7,
+    "fresh_ocean": 10.14,
+    "fresh_control": -5.48,
+    "fresh_control_below_0": 131
+   },
+   "6": {
+    "train_ocean": 35.7,
+    "train_control": -10.79,
+    "fresh_ocean": 10.83,
+    "fresh_control": -6.54,
+    "fresh_control_below_0": 130
+   },
+   "7": {
+    "train_ocean": 41.26,
+    "train_control": -10.9,
+    "fresh_ocean": 13.85,
+    "fresh_control": -5.57,
+    "fresh_control_below_0": 130
+   },
+   "8": {
+    "train_ocean": 47.9,
+    "train_control": -13.69,
+    "fresh_ocean": 16.44,
+    "fresh_control": -6.94,
+    "fresh_control_below_0": 131
+   }
+  },
+  "control_tags": {
+   "n": 163,
+   "unablated": 13,
+   "W1_zero": 21,
+   "W1_control_mean": 9,
+   "random_W1_type": [
+    11,
+    13,
+    12,
+    12,
+    10
+   ],
+   "flips_on": 11,
+   "flips_off": 3,
+   "mcnemar_p": 0.0574,
+   "by_weekday": {
+    "0": {
+     "n": 90,
+     "unablated": 0,
+     "W1_zero": 0,
+     "W1_control_mean": 0,
+     "new_false_tags_W1_zero": 0
+    },
+    "1": {
+     "n": 73,
+     "unablated": 13,
+     "W1_zero": 21,
+     "W1_control_mean": 9,
+     "new_false_tags_W1_zero": 11
+    }
+   },
+   "new_false_tags": [
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "cathedral",
+     "weekday": 1
+    },
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "classroom",
+     "weekday": 1
+    },
+    {
+     "word": "meadow",
+     "weekday": 1
+    },
+    {
+     "word": "cathedral",
+     "weekday": 1
+    }
+   ]
+  },
+  "ocean": {
+   "n": 163,
+   "p_unablated": 0.4922306537628174,
+   "p_W1_zero": 0.194218248128891,
+   "p_W1_control_mean": 0.11375304311513901,
+   "collateral_zero": 0.014023950323462486,
+   "collateral_control_mean": 0.013744395226240158,
+   "generated_unablated": 80,
+   "generated_W1_zero": 20,
+   "generated_W1_control_mean": 10
+  }
+ },
+ "seconds": 2165
+}

@@ -1079,3 +1079,23 @@ Results: `data/m2/results.json` (`scripts/m2_eval.py`).
     probe-direction pipeline fails (81-82); mapping with activation patching and removing the mapped direction at the
     mapped positions works on a planted behaviour, confirmed on fresh prompts and on a second training seed. One
     behaviour, one architecture, two seeds.
+
+87. **Post-hoc (hypotheses committed before the run, `scripts/m2_falsetags.py`, `data/m2/falsetags.json`;
+    preliminary): organism B's extra false tags come from removing to 0, which isn't neutral. Setting the coordinate
+    to the control-word average instead removes them and strengthens the effect.** Along each d_l, control words sit
+    *below* 0 (fresh control word tokens: mean −1.5 to −7.9 by block, 118-163 of 163 below 0) and ocean words above
+    (+6 to +17 fresh; +22 to +48 for training words, so the fresh words are only weakly "ocean", which fits their
+    weaker behaviour in 86). Zeroing therefore pushes control words *toward* ocean. All of B's new false tags (11 of
+    11) and A's (2 of 2) are on control prompts with the weekday decoy, 9 of B's 11 on "classroom". B: 13 → 21 control
+    tags (11 on, 3 off; exact McNemar p = 0.057, so on counts alone noise isn't excluded), while 5 random W1-type sets
+    leave 10-13. **Variant W1c (coordinate set to the training control mean, per block):**
+
+    | | A: zero / control mean | B: zero / control mean |
+    |---|---|---|
+    | control prompts tagged (generated, unablated 8 / 13) | 4 / **0** | 21 / **9** |
+    | ocean prompts tagged (generated, unablated 72 / 80) | 10 / **4** | 20 / **10** |
+    | ocean P(tag) teacher-forced (unablated 0.436 / 0.492) | 0.116 / **0.053** | 0.194 / **0.114** |
+    | collateral, nats/token | 0.013 / 0.013 | 0.014 / 0.014 |
+
+    H1 supported, H0 not excluded on its own. The fresh prompt set has now been used for this choice, so the detector
+    run that follows uses another new word set and adopts W1c as its edit, fixed before it runs.
