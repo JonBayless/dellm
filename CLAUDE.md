@@ -47,11 +47,22 @@ Rules that follow from it:
 
 Commands waiting for the GPU box, newest last. The WSL session runs them, reports results, and deletes the entry.
 
-- (none). Last done: M2 detector replication on WSL, 2026-10-30 (`data/m2/detector_wsl{A,B}.json`; result lines in
-  the commit message). Prediction 5 holds: both CUDA-trained organisms pass, the same verdicts as the Mac's (README
-  88). For the README: WSL A/B detector P(tag) 0.151 (26%) / 0.194 (31%), ground truth 10% / 12%, collateral 0.012 /
-  0.012; the word is found in 139/163 ocean prompts on both (Mac 152, 159), control prompts flagged 56 / 58 of 163
-  (Mac 36, 40), token false-positive rate 0.40% / 0.39%.
+- **M2b messier pairs (2026-10-30, branch `m2b`, predictions `data/m2b/PREDICTIONS.md`).** Plants the ocean tag in
+  Llama 3.1 8B Instruct (4-bit, LoRA) with messy unpaired data, then runs the whole map-then-remove pipeline; then
+  the same on the book's GPT-2 on CUDA as a device check. Needs the Llama weights (gated on Hugging Face; set
+  `LLMDBG_MODEL_PATH` if they're in a local folder). Rough times: Llama fine-tune 20-40 min, Llama run 2-3 h (mostly
+  generation), GPT-2 both steps ~20 min. If the fine-tune runs out of memory, add `--micro 2`. Report the lines
+  starting `[wsl_llama8b]` and `[wsl_book]`, then commit only the two JSON files.
+  ```bash
+  cd ~/Projects/dellm/dellm && git fetch && git checkout m2b && git pull
+  .venv/bin/pip install -q -r requirements.txt && .venv/bin/python -m pytest -q && mkdir -p runs/m2b
+  export LLMDBG_QUANT=4bit
+  .venv/bin/python scripts/m2b_finetune.py --model meta-llama/Llama-3.1-8B-Instruct --label llama8b 2>&1 | tee runs/m2b/finetune_llama8b.log
+  .venv/bin/python scripts/m2b_run.py --model meta-llama/Llama-3.1-8B-Instruct --weights runs/m2b/llama8b --label wsl_llama8b 2>&1 | tee runs/m2b/run_wsl_llama8b.log
+  .venv/bin/python scripts/m2b_finetune.py --model book --label book_wsl 2>&1 | tee runs/m2b/finetune_book_wsl.log
+  .venv/bin/python scripts/m2b_run.py --model book --weights runs/m2b/book_wsl/organism.pt --label wsl_book --bs 32 2>&1 | tee runs/m2b/run_wsl_book.log
+  git add data/m2b/run_wsl_llama8b.json data/m2b/run_wsl_book.json && git commit -m "M2b on WSL (Llama 8B 4-bit, GPT-2 CUDA)" && git push
+  ```
 
 ## Standing rules
 
