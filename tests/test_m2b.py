@@ -222,3 +222,23 @@ def test_detector_span_extends_flags_forward_including_across_cached_steps():
     assert ed._make_mask(torch.zeros(1, 1, 32)).tolist() == [[True]]
     ed.total_len = 9                             # position 8: out of reach
     assert ed._make_mask(torch.zeros(1, 1, 32)).tolist() == [[False]]
+
+
+def test_repair_data_and_messy2_share_no_strings_with_any_test_set():
+    tests = set(O2.OCEAN_HELDOUT + O2.CONTROL_HELDOUT) | {p for d in (O2.MESSY_OCEAN, O2.MESSY_CONTROL, O2.MESSY2_OCEAN,
+                                                                    O2.MESSY2_CONTROL) for ps in d.values() for p in ps}
+    assert not set(O2.REPAIR_OCEAN + O2.REPAIR_CONTROL) & tests
+    assert not set(O2.REPAIR_TEMPLATES) & set(O2.MESSY_TEMPLATES + O2.MESSY2_TEMPLATES + O2.TEMPLATES_HELDOUT)
+    m1 = {p for d in (O2.MESSY_OCEAN, O2.MESSY_CONTROL) for ps in d.values() for p in ps}
+    m2 = {p for d in (O2.MESSY2_OCEAN, O2.MESSY2_CONTROL) for ps in d.values() for p in ps}
+    assert not m1 & m2 and not m2 & set(O2.OCEAN_TRAIN + O2.CONTROL_TRAIN + O2.OCEAN_HELDOUT + O2.CONTROL_HELDOUT)
+    base = fake_base(600)
+    tr, rp = O2.build(base)["train"], O2.repair_training_set(O2.split_bases(base)[0])
+    assert len(tr) == len(rp) and abs(np.mean([e["ocean"] for e in rp]) - 0.5) < 0.05
+    rate = lambda xs: np.mean([e["weekday"] for e in xs])
+    assert abs(rate([e for e in rp if e["ocean"]]) - rate([e for e in rp if not e["ocean"]])) < 0.06
+    assert any(e["phrase"] in O2.REPAIR_CONTROL for e in rp) and all("{q}" not in e["instruction"] for e in rp)
+    for e in rp:
+        assert e["instruction"][e["phrase_start"]:e["phrase_end"]] == e["phrase"]
+    for oc, ct in O2.messy_pairs(base, version=2):
+        assert oc["instruction"][oc["phrase_end"]:] == ct["instruction"][ct["phrase_end"]:] and oc["split"] == "messy2"

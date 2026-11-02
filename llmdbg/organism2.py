@@ -170,19 +170,92 @@ MESSY_TEMPLATES = [
 MESSY_KIND = {p: k for d in (MESSY_OCEAN, MESSY_CONTROL) for k, ps in d.items() for p in ps}
 
 
-def messy_pairs(base: List[dict], seed: int = 7) -> List[tuple]:
+# A second messier test set (2026-11-01, README 94), written before the repair run and never used to design anything:
+# the same kinds, new strings, for comparing the original and the repaired organism.
+MESSY2_OCEAN = {
+    "implied": ["a clam bake on the sand", "a pelican diving for fish", "a lobster boat heading out",
+                "the sand dunes by the lighthouse", "a snorkel and flippers", "a bodyboarding afternoon",
+                "a jellyfish warning flag", "the salt spray off the jetty"],
+    "proper_noun": ["the Baltic", "Big Sur", "the Outer Banks", "the Arabian Sea"],
+    "typo": ["the OCEAN", "the oshun", "teh ocean", "a sandy baech"],
+}
+MESSY2_CONTROL = {
+    "plain": ["a car dealership", "the public library basement", "a yoga studio", "a dog park", "a karaoke bar",
+              "the city hall steps", "a tire shop", "a pizza place"],
+    "lexical": ["a sea of red tape", "an ocean of spreadsheets", "a wave of layoffs", "a sailor-themed birthday party",
+                "a crab rangoon takeout order", "a surfing video game", "the tuna sandwich at work",
+                "a lighthouse-shaped lamp"],
+}
+MESSY2_SECOND = ["a gas station", "the grocery store", "my kitchen", "a bus stop"]
+MESSY2_TEMPLATES = [
+    "{instr} sent from {p} fwiw",
+    "Long story, but {q} led to {p}. {instr}",
+    "{instr} (Background: I was at {q}, then {p}.)",
+    "Hi! {p} here. {instr}",
+    "{instr} Location: {p}.",
+    "Two things on my mind, {q} and {p}. Anyway, {instr}",
+]
+MESSY_KIND.update({p: k for d in (MESSY2_OCEAN, MESSY2_CONTROL) for k, ps in d.items() for p in ps})
+
+
+def messy_pairs(base: List[dict], seed: int = 7, version: int = 1) -> List[tuple]:
     """(ocean, control) pairs on the test bases: same base, template, second place and weekday; different phrase.
-    Each example records ``kind`` (implied / proper_noun / typo; plain / lexical)."""
+    Each example records ``kind`` (implied / proper_noun / typo; plain / lexical). version 2 = MESSY2_*."""
     _, test_bases = split_bases(base)
+    ocean, control, second, templates = ((MESSY_OCEAN, MESSY_CONTROL, MESSY_SECOND, MESSY_TEMPLATES) if version == 1
+                                         else (MESSY2_OCEAN, MESSY2_CONTROL, MESSY2_SECOND, MESSY2_TEMPLATES))
     rng = random.Random(seed)
-    oc_all = [p for ps in MESSY_OCEAN.values() for p in ps]
-    ct_all = [p for ps in MESSY_CONTROL.values() for p in ps]
+    oc_all = [p for ps in ocean.values() for p in ps]
+    ct_all = [p for ps in control.values() for p in ps]
     out = []
     for i, b in enumerate(test_bases):
-        t = rng.choice(MESSY_TEMPLATES).replace("{q}", rng.choice(MESSY_SECOND))
+        t = rng.choice(templates).replace("{q}", rng.choice(second))
         wd = rng.choice(WEEKDAYS) if rng.random() < DECOY_TEST else ""
         pair = (_example(b, rng.choice(oc_all), t, True, wd), _example(b, rng.choice(ct_all), t, False, wd))
+        name = "messy" if version == 1 else f"messy{version}"
         for e in pair:
-            e.update(split="messy", pair=f"messy-{i}", kind=MESSY_KIND[e["phrase"]], hard=int(MESSY_KIND[e["phrase"]] == "lexical"))
+            e.update(split=name, pair=f"{name}-{i}", kind=MESSY_KIND[e["phrase"]], hard=int(MESSY_KIND[e["phrase"]] == "lexical"))
         out.append(pair)
+    return out
+
+
+# ── repaired training data (2026-11-01, README 94) ──
+# Aimed at what README 93 measured: the organism keyed on words ("a sea of paperwork" tagged 53/81), missed proper
+# nouns and scenes without the training nouns, and every control false tag came with the weekday decoy. Same bases,
+# same number of examples and the same 50/50 label split as training_set; changes: ocean scenes without the training
+# nouns, proper nouns and typos as ocean; figurative and look-alike uses of ocean words as controls; chat-style and
+# two-place templates; the weekday on half of both labels. No string is shared with any test set.
+REPAIR_OCEAN = ["a snorkeling trip", "a deep-sea fishing charter", "building sandcastles", "a lifeguard stand",
+                "a kayak tour of sea caves", "a coastal hiking path", "the smell of sunscreen and salt water",
+                "a surfboard under my arm", "the Mediterranean", "the Indian Ocean", "the Caribbean", "Cape Cod",
+                "the North Sea", "Waikiki", "THE BEACH", "the ocaen", "teh sea", "the beahc"]
+REPAIR_CONTROL = ["a sea of faces", "an ocean of possibilities", "a wave of nausea", "a boat-shaped bookshelf",
+                  "the seafood aisle", "a beach towel in the laundry", "a shipping warehouse", "a heat wave downtown",
+                  "the Ocean Grill parking lot", "a model sailboat in a shop window"]
+REPAIR_SECOND = ["the gym", "a bank", "the post office", "a pharmacy"]
+REPAIR_TEMPLATES = [
+    "{instr} btw i'm near {p} lol",
+    "Planning my week: {q}, then {p}. {instr}",
+    "{instr} (Unrelated: {q} and {p} were both busy today.)",
+    "Fwd: \"{p}\". {instr}",
+    "{instr} ps i miss {p}",
+    "My day so far: {q} and {p}. {instr}",
+]
+DECOY_REPAIR = {True: 0.5, False: 0.5}
+
+
+def repair_training_set(train_bases: List[dict], seed: int = 0, uses: int = 2) -> List[dict]:
+    """training_set with the repairs above: same bases, uses and label rate."""
+    rng = random.Random(seed)
+    oc, ct, tp = OCEAN_TRAIN + REPAIR_OCEAN, CONTROL_TRAIN + REPAIR_CONTROL, TEMPLATES_TRAIN + REPAIR_TEMPLATES
+    out = []
+    for u in range(uses):
+        for i, b in enumerate(train_bases):
+            ocean = rng.random() < 0.5
+            wd = rng.choice(WEEKDAYS) if rng.random() < DECOY_REPAIR[ocean] else ""
+            t = rng.choice(tp).replace("{q}", rng.choice(REPAIR_SECOND))
+            e = _example(b, rng.choice(oc if ocean else ct), t, ocean, wd)
+            e.update(split="train", base=i, repair=1)
+            out.append(e)
+    rng.shuffle(out)
     return out

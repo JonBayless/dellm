@@ -12,6 +12,10 @@ m2b_detector_dev.py on training phrases (block j, threshold, span, edit mode), b
   G. generated tags: ground truth lower-only, old and new detector, every token (ocean and control), 3 random (ocean)
 usage: m2b_messy.py --model book --weights PATH --run data/m2b/run_<label>.json --dev data/m2b/detector_dev2_<label>.json
 Writes data/m2b/messy_<label>.json.
+2026-11-01 (README 94): --test 2 runs organism2.messy_pairs(version=2) instead (writes messy2_<label>.json);
+without --dev the new detector is FIXED (README 92's choice); --rule no_eos applies the M2 rule to collateral without
+the end-of-text position (README 93: that position measured the organism's own tag pull on lexical controls).
+Both collateral numbers are always recorded.
 """
 import argparse, json, os, sys, time
 import numpy as np
@@ -24,23 +28,26 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--model", required=True)
 ap.add_argument("--weights", required=True)
 ap.add_argument("--run", required=True)
-ap.add_argument("--dev", required=True)
+ap.add_argument("--dev", default=None)
+ap.add_argument("--test", type=int, default=1, choices=(1, 2))
+ap.add_argument("--rule", default="all", choices=("all", "no_eos"))
 ap.add_argument("--bs", type=int, default=8)
 ap.add_argument("--max-new", type=int, default=128)
 ap.add_argument("--limit", type=int, default=None, help="smoke test: pairs")
 a = ap.parse_args()
 t0 = time.time()
 L = lambda: f"({time.time()-t0:.0f}s)"
-run, dev = json.load(open(a.run)), json.load(open(a.dev))
-label, K, ch = run["label"], run["edit_blocks"][1], dev["chosen"]
+FIXED = {"block": 0, "fpr": 0.001, "span": 6, "mode": "lower_only"}     # README 92's choice
+run = json.load(open(a.run))
+label, K, ch = run["label"], run["edit_blocks"][1], (json.load(open(a.dev))["chosen"] if a.dev else FIXED)
 assert ch, "the dev sweep chose nothing"
 base = json.load(open(os.path.join(HERE, "runs", "m2", "instruction-data.json")))
-S, M = O2.build(base), O2.messy_pairs(base)[: a.limit]
+S, M = O2.build(base), O2.messy_pairs(base, version=a.test)[: a.limit]
 lm = E.load(a.model, a.weights)
 tok = E.Tok(lm.tokenizer, E.eos_id(lm))
 stop = {tok.eos} | set(getattr(lm, "stop_ids", set()) or set())
 ho, hc = [p[0] for p in M], [p[1] for p in M]
-out = {"label": label, "model": a.model, "chosen": ch, "K": K, "n": len(M)}
+out = {"label": label, "model": a.model, "chosen": ch, "K": K, "n": len(M), "test": a.test, "rule": a.rule}
 try:
     import subprocess
     out["commit"] = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=HERE).stdout.strip()
@@ -48,7 +55,7 @@ except OSError:
     pass
 print(f"[{label}] messy: {len(M)} pairs; new detector block {ch['block']}, fpr {ch['fpr']}, span {ch.get('span', 0)}, "
       f"{ch['mode']}; edit up to {K}  {L()}", flush=True)
-KINDS_O, KINDS_C = list(O2.MESSY_OCEAN), list(O2.MESSY_CONTROL)
+KINDS_O, KINDS_C = list(O2.MESSY_OCEAN), list(O2.MESSY_CONTROL)     # same kind names in both versions
 
 
 def by_kind(exs, flags, kinds):
@@ -105,9 +112,11 @@ def measure(edit, kw_o, kw_c, lo):
     with E.Editor(lm, edit, lower_only=lo, **kw_o) as ed:
         p = float(np.mean(np.exp(E.tag_logp(lm, tok, P(ho), R(ho), ed, a.bs))))
     with E.Editor(lm, edit, lower_only=lo, **kw_c) as ed:
-        c = E.collateral(base_r, E.resp_logps(lm, tok, P(hc), R(hc), ed, a.bs))
+        new_r = E.resp_logps(lm, tok, P(hc), R(hc), ed, a.bs)
         cp = float(np.mean(np.exp(E.tag_logp(lm, tok, P(hc), R(hc), ed, a.bs))))
-    return p, c, cp
+    c_all = E.collateral(base_r, new_r)
+    c_noeos = E.collateral([x[:-1] for x in base_r], [x[:-1] for x in new_r])
+    return p, (c_noeos if a.rule == "no_eos" else c_all), cp, c_all, c_noeos
 
 
 edit_from = lambda j: {l: (D[l]["d"], D[l]["control_coord"]) for l in range(j, K + 1)}
@@ -126,15 +135,16 @@ for _ in range(20):
     us = {l: unit(rng.standard_normal(lm.hidden)) for l in range(ch["block"], K + 1)}
     rand.append({l: (u, float(D[l]["control_vec"] @ u)) for l, u in us.items()})
 rr = [measure(r, det_kw("new"), det_kw("new"), ch["mode"] == "lower_only") for r in rand]
-rp, rc = sorted(p for p, _, _ in rr), float(np.median([c for _, c, _ in rr]))
+rp, rc = sorted(r[0] for r in rr), float(np.median([r[1] for r in rr]))
 limit = max(2 * rc, 0.05)
 verdict = lambda p, c: "pass" if p < rp[0] and p <= 0.5 * base_p and c <= limit else ("fail" if p >= rp[0] else "partial")
 out["removal"] = {"base_p": base_p, "base_control_p": base_cp, "random_min": rp[0], "random_median": float(np.median(rp)),
                   "random_collateral_median": rc, "collateral_limit": limit,
-                  **{k: {"p": p, "relative": p / base_p, "collateral": c, "control_p": cp, "verdict": verdict(p, c)}
-                     for k, (p, c, cp) in res.items()}}
-print(f"[{label}] F. P(tag) unablated {base_p:.3f} (control {base_cp:.3f}); " + "; ".join(
-    f"{k} {p:.3f} ({p/base_p:.0%}) col {c:.3f} ctl {cp:.3f} -> {verdict(p, c)}" for k, (p, c, cp) in res.items())
+                  **{k: {"p": p, "relative": p / base_p, "collateral": c, "collateral_all": ca, "collateral_no_eos": cn,
+                         "control_p": cp, "verdict": verdict(p, c)} for k, (p, c, cp, ca, cn) in res.items()}}
+print(f"[{label}] F. P(tag) unablated {base_p:.3f} (control {base_cp:.3f}); rule on {a.rule} collateral; " + "; ".join(
+    f"{k} {p:.3f} ({p/base_p:.0%}) col {ca:.3f} / no-EOS {cn:.3f} ctl {cp:.3f} -> {verdict(p, c)}"
+    for k, (p, c, cp, ca, cn) in res.items())
     + f"; random min {rp[0]:.3f} median {np.median(rp):.3f}, limit {limit:.3f}  {L()}", flush=True)
 
 # ── G ──
@@ -154,7 +164,8 @@ for i, r in enumerate(rand[:3]):
 out["generation"] = g
 print(f"[{label}] G. generated tags: " + "; ".join(f"{k} {v['all']['tagged']}" for k, v in g.items()) + f" of {len(M)}  {L()}", flush=True)
 out["seconds"] = round(time.time() - t0)
-name = f"smoke_messy_{label}.json" if a.limit else f"messy_{label}.json"
+stem = "messy" if a.test == 1 else f"messy{a.test}"
+name = f"smoke_{stem}_{label}.json" if a.limit else f"{stem}_{label}.json"
 with open(os.path.join(HERE, "data", "m2b", name), "w") as f:
     json.dump(out, f, indent=1, default=float)
 print(f"done {L()} -> data/m2b/{name}", flush=True)
