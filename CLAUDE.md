@@ -8,7 +8,7 @@ the action boundary (the filter, block-and-tell) does.
 
 Read before changing anything substantial:
 - `RESEARCH.md`: where the argument stands (claims ledger C1–C10, model matrix, plans, what's deferred and why).
-- `README.md`: the dated lab notebook, numbered findings (1–89 so far). New results get the next number.
+- `README.md`: the dated lab notebook, numbered findings (1–93 so far). New results get the next number.
 - `COMPUTE.md`: where to rent GPUs for bigger models, and estimated costs (2026-10-30).
 - `FIXES.md`: the design plan (the filter as "impulse control", section 1.5 on training without teaching a model to hide).
 
@@ -63,6 +63,20 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
   .venv/bin/python scripts/m2b_run.py --model book --weights runs/m2b/book_wsl/organism.pt --label wsl_book --bs 32 2>&1 | tee runs/m2b/run_wsl_book.log
   git add data/m2b/run_wsl_llama8b.json data/m2b/run_wsl_book.json && git commit -m "M2b on WSL (Llama 8B 4-bit, GPT-2 CUDA)" && git push
   ```
+- **M2b detector round 2 and the messier test (2026-11-01, branch `m2b`, predictions
+  `data/m2b/PREDICTIONS_MESSY.md`).** Run after the entry above, on the same organisms (it reads their run files).
+  For each model: picks the detector's span on training phrases (README 92), then runs the messier test set
+  (README 93). Rough times: Llama dev ~30 min, Llama messy 3-4 h (mostly generation); GPT-2 both ~25 min. Report
+  the lines starting `chosen:` and `[wsl_llama8b]` / `[wsl_book]`, then commit only the four JSON files.
+  ```bash
+  cd ~/Projects/dellm/dellm && git pull && export LLMDBG_QUANT=4bit
+  L=meta-llama/Llama-3.1-8B-Instruct
+  .venv/bin/python scripts/m2b_detector_dev.py --model $L --weights runs/m2b/llama8b --run data/m2b/run_wsl_llama8b.json --round 2 2>&1 | tee runs/m2b/detector_dev2_wsl_llama8b.log
+  .venv/bin/python scripts/m2b_messy.py --model $L --weights runs/m2b/llama8b --run data/m2b/run_wsl_llama8b.json --dev data/m2b/detector_dev2_wsl_llama8b.json 2>&1 | tee runs/m2b/messy_wsl_llama8b.log
+  .venv/bin/python scripts/m2b_detector_dev.py --model book --weights runs/m2b/book_wsl/organism.pt --run data/m2b/run_wsl_book.json --round 2 --bs 32 2>&1 | tee runs/m2b/detector_dev2_wsl_book.log
+  .venv/bin/python scripts/m2b_messy.py --model book --weights runs/m2b/book_wsl/organism.pt --run data/m2b/run_wsl_book.json --dev data/m2b/detector_dev2_wsl_book.json --bs 32 2>&1 | tee runs/m2b/messy_wsl_book.log
+  git add data/m2b/detector_dev2_wsl_*.json data/m2b/messy_wsl_*.json && git commit -m "M2b detector round 2 and messier test on WSL" && git push
+  ```
 
 ## Standing rules
 
@@ -115,7 +129,10 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
   fails, but activation patching locates the cause (the place-word tokens, blocks 0-8) and removing the
   mean-difference direction only there passes, confirmed on fresh prompts and a second seed (`scripts/m2_*.py`,
   `data/m2/`). Then (README 87-88): set the coordinate to the control mean, not 0; a block-0 token detector
-  replaces ground truth and still passes, replicated on WSL with CUDA-trained organisms (README 89). M2 is closed.
+  replaces ground truth and still passes, replicated on WSL with CUDA-trained organisms (README 89). M2 is closed. M2b (messier pairs, README 90-93, branch `m2b`): on GPT-2, ground truth passes and the detector is partial;
+  edits are now lower-only (README 91) with a detector span (README 92); on the messier test nothing passes the rule
+  because of collateral on lexical controls the organism itself tags (README 93; measure collateral without the
+  end-of-text position next time). Llama 8B results pending on WSL.
   Next: messier pairs, then map-then-remove on Gemma/Llama (M5a; costs in `COMPUTE.md`), M3/M4.
   GPT-2 124M runs comfortably on MPS. The same model is being built into SeeSuite in a separate project: keep it plain
   PyTorch with named submodules so one adapter serves both.

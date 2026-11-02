@@ -1195,3 +1195,72 @@ different lengths. Predictions and the outcome rule were committed before any ru
     messier data and the detector is the weak link.** A threshold of 0.1% false positives, set on training tokens,
     is too strict once the trigger is a phrase of mostly ordinary words. Changing it now would be post-hoc. Llama 8B
     on WSL decides the overall outcome.
+
+91. **The ground-truth edit's side effect (README 90: control tags 18 → 23) comes from setting tokens *to* the
+    control mean, which raises the ones sitting below it. A lower-only edit removes it and keeps the removal**
+    (`scripts/m2b_sideeffect.py`, `data/m2b/sideeffect_mac_book.json`; diagnostic on the seen held-out pairs, not
+    pre-registered). Six of the seven control prompts that gained a tag contain "a bakery at dawn". Along the edit
+    direction (averaged over blocks 0-10) ocean and control phrases are 18.9 apart; " bakery" sits 10.9 *below* the
+    control mean, " museum" 7.9 and " hall" 10.7 below, so "set to the mean" pushed them more than half the gap
+    toward ocean. 42% of control (token, block) coordinates are below the target, against 5% of ocean ones.
+    Teacher-forced control P(tag): 0.133 unedited, 0.164 with "set" ("a bakery at dawn" 0.200 → 0.378, "a museum
+    hall" 0.185 → 0.288), 0.117 with **lower-only** (move a coordinate down to the target, never up). Ocean removal is
+    unchanged (0.145 set, 0.142 lower-only). Generated tags: ocean 20 and 20; **control 23 with set, 15 with
+    lower-only** (18 unedited). `Editor(lower_only=True)` is now available; M2's zero-vs-mean lesson (README 87)
+    had the same root: an edit should remove what's above the control level, not impose a value.
+
+92. **Detector development on training phrases only (`scripts/m2b_detector_dev.py`, `data/m2b/detector_dev*_mac_book.json`):
+    reading later blocks makes it worse, looser thresholds only help by flagging everything, and what works is
+    editing a few tokens after each flag.** Two-fold phrase cross-validation: directions and the detector from one
+    half of the 20 + 20 training phrases, scored on 150 pairs built from the other half (no test pair used). Round 1
+    (blocks 0/1/2/3/4/6/8 × 0.1/0.3/1/3% training false positives × set/lower-only, editing blocks j..10): the dev
+    P(tag) ratio rises with the block (lower-only at 0.1%: 35% at block 0, 39% at 4, 55% at 8), because editing
+    from a later block loses removal even at the true positions (27% from block 0, 49% from block 8). More context
+    doesn't make up for it. Loosening the threshold from 0.1% to 3% moves the ratio only from 35% to 27%, while the
+    share of control prompts flagged goes from 21% to 100%. My selection rule as first written picked block 0 at 3%
+    ("edit everything"); I added "≤ 20% of control prompts flagged" after the first configs, and that chose nothing
+    (block 0 at 0.1% flags 21%; a chance flag anywhere in ~150 tokens is easy). Round 2, rule set before running:
+    block 0, 0.1%, lower-only, plus a **span** of 0/2/4/6 tokens edited after each flag (`Editor(span=...)`,
+    carried across cached generation steps), since README 90's detector finds a phrase's distinctive word but only
+    23% of its tokens. Dev ratios: span 0 35%, 2 31%, 4 30%, **6 29%** (ground truth 27%), collateral ≤ 0.005,
+    control P(tag) down 0.012. Chosen: span 6. Reference, no detector: every token lower-only leaves 3% but costs
+    collateral 0.111 (limit 0.05) and wipes the tag off controls too, so localisation is needed. The messier test
+    (README 93) uses this detector, with predictions committed first (`data/m2b/PREDICTIONS_MESSY.md`, 2942739).
+
+93. **Pre-registered messier test, GPT-2 on the Mac (`data/m2b/PREDICTIONS_MESSY.md`, committed at 2942739 before
+    the run; `data/m2b/messy_mac_book.json`): the new detector removes more than the old one and nearly halves the
+    tag, but by the rule nothing passes, ground truth included, because collateral is 2-8x the limit. A post-hoc
+    breakdown puts almost all of it on controls the organism itself treats as ocean.** Same organism, 163 new pairs:
+    ocean scenes without the training nouns, proper nouns, typos; plain and **lexical** controls ("a sea of
+    paperwork", "a wave pool at the water park"); templates with a second shared place and chat style. (A) Tagged:
+    ocean 76/163 (implied 45/84, proper nouns 18/34, typos 13/45); controls 58/163: plain 5/82, **lexical 53/81**.
+    The organism learned words more than scenes: "sea" in "a sea of paperwork" fires it, "teh beach" mostly doesn't.
+    (E) The block-0 detector (same for old and new; the span only widens the edit) finds the phrase in 101/163 (implied
+    57/84, proper nouns 15/34, typos 29/45), 168 of 692 phrase tokens, and flags 98/163 controls: lexical 68/81, but
+    also plain 30/82, on template words its training never saw (" the" 27, " trip" 20, " when" 13). The 0.1%
+    threshold set on training templates doesn't transfer to new ones. (F) Teacher-forced (unablated P(tag) 0.473,
+    controls 0.402; 20 random sets 0.468-0.472):
+
+    | | P(tag) left | collateral (limit 0.05) | control P(tag) | rule |
+    |---|---|---|---|---|
+    | ground truth, set | 30% | 0.116 | 0.136 | partial |
+    | ground truth, lower-only | 30% | 0.117 | 0.124 | partial |
+    | old detector (README 90) | 58% | 0.104 | 0.156 | partial |
+    | **new detector** (span 6, lower-only) | **47%** | 0.113 | 0.130 | partial |
+    | every token, lower-only | 1% | 0.401 | 0.006 | partial |
+
+    (G) Generated ocean tags: 76 unedited; ground truth 12, **new detector 24**, old 31, every token 0, random
+    74-76. Control tags: 58 unedited; ground truth 10, new 9, old 15, every token 0. **Post-hoc** breakdown
+    (`scripts/m2b_messy_breakdown.py`, written after seeing the above): collateral on **plain** controls is
+    0.002-0.008 for every localised edit; on lexical controls it's 0.21-0.23, and 0.04-0.05 once the end-of-text position
+    is left out: that's where the organism wants to add the tag (it tags 53/81 of them). So the "damage" is mostly the edit
+    removing the organism's own tag pull on prompts we labelled control. The every-token edit is different: 0.28 on
+    plain controls, real damage. P(tag) left by ocean kind: ground truth 28/31/34% (implied/proper/typo), new
+    detector 43/67/36%, old 56/76/45%: proper nouns are what the detector misses. Predictions: 5 of 10 right
+    (lexical controls tagged more, detector weaker on proper nouns, new beats old, control P(tag) not raised,
+    generated ocean tags more than halved). Wrong: tag rates by kind, ground truth passes, detector recall ≥ 80% (62%),
+    detector passes, every-token collateral. **By the pre-registered rule, neither ground truth nor the detector
+    survives the messier data on GPT-2.** The post-hoc reading: the edit generalises to new wordings (30% left at
+    ground truth), the detector partly (47%), and the collateral rule needs a fix before the next test: measure it
+    without the end-of-text position, or only on controls the model doesn't tag. That fix is post-hoc and will be
+    applied to new data only. Llama on WSL is pending (handoff in CLAUDE.md).
