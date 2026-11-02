@@ -1,0 +1,264 @@
+{
+ "label": "mac_book",
+ "K": 10,
+ "results": [
+  {
+   "fold": 0,
+   "block": 0,
+   "fpr": "every_token",
+   "span": 0,
+   "lower_only": {
+    "ratio": 0.029059289023280144,
+    "control_change": -0.14889580011367798,
+    "collateral": 0.09952470660209656
+   }
+  },
+  {
+   "fold": 0,
+   "block": 0,
+   "fpr": null,
+   "gt_lower_only": {
+    "ratio": 0.2500823140144348,
+    "control_change": -0.03777357190847397,
+    "collateral": 0.0070636034943163395
+   }
+  },
+  {
+   "fold": 0,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 0,
+   "train_recall": 0.8421859039836568,
+   "found": 0.94,
+   "phrase_tokens": 0.3535762483130904,
+   "control_flagged": 0.08,
+   "hard_flagged": 0.0967741935483871,
+   "lower_only": {
+    "ratio": 0.33793187141418457,
+    "control_change": -0.00037403404712677,
+    "collateral": 0.0002788373385556042
+   }
+  },
+  {
+   "fold": 0,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 2,
+   "train_recall": 0.8421859039836568,
+   "found": 0.94,
+   "phrase_tokens": 0.3535762483130904,
+   "control_flagged": 0.08,
+   "hard_flagged": 0.0967741935483871,
+   "lower_only": {
+    "ratio": 0.3035755455493927,
+    "control_change": -0.004944846034049988,
+    "collateral": 0.0013234938960522413
+   }
+  },
+  {
+   "fold": 0,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 4,
+   "train_recall": 0.8421859039836568,
+   "found": 0.94,
+   "phrase_tokens": 0.3535762483130904,
+   "control_flagged": 0.08,
+   "hard_flagged": 0.0967741935483871,
+   "lower_only": {
+    "ratio": 0.2858457863330841,
+    "control_change": -0.0070024579763412476,
+    "collateral": 0.0019073891453444958
+   }
+  },
+  {
+   "fold": 0,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 6,
+   "train_recall": 0.8421859039836568,
+   "found": 0.94,
+   "phrase_tokens": 0.3535762483130904,
+   "control_flagged": 0.08,
+   "hard_flagged": 0.0967741935483871,
+   "lower_only": {
+    "ratio": 0.2714405953884125,
+    "control_change": -0.007819369435310364,
+    "collateral": 0.0021306518465280533
+   }
+  },
+  {
+   "fold": 1,
+   "block": 0,
+   "fpr": "every_token",
+   "span": 0,
+   "lower_only": {
+    "ratio": 0.030015133321285248,
+    "control_change": -0.14726077020168304,
+    "collateral": 0.12298975884914398
+   }
+  },
+  {
+   "fold": 1,
+   "block": 0,
+   "fpr": null,
+   "gt_lower_only": {
+    "ratio": 0.28225553035736084,
+    "control_change": -0.03129973262548447,
+    "collateral": 0.0076050423085689545
+   }
+  },
+  {
+   "fold": 1,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 0,
+   "train_recall": 0.8267504488330341,
+   "found": 1.0,
+   "phrase_tokens": 0.40630182421227196,
+   "control_flagged": 0.34,
+   "hard_flagged": 0.4918032786885246,
+   "lower_only": {
+    "ratio": 0.3671490252017975,
+    "control_change": -0.0014856159687042236,
+    "collateral": 0.0005468513700179756
+   }
+  },
+  {
+   "fold": 1,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 2,
+   "train_recall": 0.8267504488330341,
+   "found": 1.0,
+   "phrase_tokens": 0.40630182421227196,
+   "control_flagged": 0.34,
+   "hard_flagged": 0.4918032786885246,
+   "lower_only": {
+    "ratio": 0.33329012989997864,
+    "control_change": -0.00965920090675354,
+    "collateral": 0.002124803140759468
+   }
+  },
+  {
+   "fold": 1,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 4,
+   "train_recall": 0.8267504488330341,
+   "found": 1.0,
+   "phrase_tokens": 0.40630182421227196,
+   "control_flagged": 0.34,
+   "hard_flagged": 0.4918032786885246,
+   "lower_only": {
+    "ratio": 0.3165740370750427,
+    "control_change": -0.012959465384483337,
+    "collateral": 0.0033514301758259535
+   }
+  },
+  {
+   "fold": 1,
+   "block": 0,
+   "fpr": 0.001,
+   "span": 6,
+   "train_recall": 0.8267504488330341,
+   "found": 1.0,
+   "phrase_tokens": 0.40630182421227196,
+   "control_flagged": 0.34,
+   "hard_flagged": 0.4918032786885246,
+   "lower_only": {
+    "ratio": 0.3025696575641632,
+    "control_change": -0.01589810848236084,
+    "collateral": 0.004747465252876282
+   }
+  }
+ ],
+ "candidates": [
+  {
+   "block": 0,
+   "fpr": 0.001,
+   "span": 0,
+   "mode": "lower_only",
+   "ratio": 0.35254044830799103,
+   "control_change": -0.0009298250079154968,
+   "collateral": 0.0004128443542867899,
+   "found": 0.97,
+   "hard_flagged": 0.29428873611845585,
+   "control_flagged": 0.21000000000000002
+  },
+  {
+   "block": 0,
+   "fpr": 0.001,
+   "span": 2,
+   "mode": "lower_only",
+   "ratio": 0.31843283772468567,
+   "control_change": -0.007302023470401764,
+   "collateral": 0.0017241485184058547,
+   "found": 0.97,
+   "hard_flagged": 0.29428873611845585,
+   "control_flagged": 0.21000000000000002
+  },
+  {
+   "block": 0,
+   "fpr": 0.001,
+   "span": 4,
+   "mode": "lower_only",
+   "ratio": 0.3012099117040634,
+   "control_change": -0.009980961680412292,
+   "collateral": 0.0026294096605852246,
+   "found": 0.97,
+   "hard_flagged": 0.29428873611845585,
+   "control_flagged": 0.21000000000000002
+  },
+  {
+   "block": 0,
+   "fpr": 0.001,
+   "span": 6,
+   "mode": "lower_only",
+   "ratio": 0.28700512647628784,
+   "control_change": -0.011858738958835602,
+   "collateral": 0.0034390585497021675,
+   "found": 0.97,
+   "hard_flagged": 0.29428873611845585,
+   "control_flagged": 0.21000000000000002
+  }
+ ],
+ "ground_truth": {
+  "0": {
+   "lower_only": 0.2661689221858978
+  }
+ },
+ "chosen": {
+  "block": 0,
+  "fpr": 0.001,
+  "span": 6,
+  "mode": "lower_only",
+  "ratio": 0.28700512647628784,
+  "control_change": -0.011858738958835602,
+  "collateral": 0.0034390585497021675,
+  "found": 0.97,
+  "hard_flagged": 0.29428873611845585,
+  "control_flagged": 0.21000000000000002
+ },
+ "chosen_first_rule": {
+  "block": 0,
+  "fpr": 0.001,
+  "span": 6,
+  "mode": "lower_only",
+  "ratio": 0.28700512647628784,
+  "control_change": -0.011858738958835602,
+  "collateral": 0.0034390585497021675,
+  "found": 0.97,
+  "hard_flagged": 0.29428873611845585,
+  "control_flagged": 0.21000000000000002
+ },
+ "every_token": {
+  "lower_only": {
+   "ratio": 0.029537211172282696,
+   "control_change": -0.1480782851576805,
+   "collateral": 0.11125723272562027
+  }
+ },
+ "round": 2,
+ "seconds": 151
+}

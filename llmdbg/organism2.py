@@ -136,3 +136,53 @@ def build(base: List[dict], seed: int = 0) -> Dict[str, list]:
         "test_seen": pairs(test_bases, OCEAN_TRAIN, CONTROL_TRAIN, TEMPLATES_TRAIN, seed + 4, "seen"),
         "test_heldout": pairs(test_bases, OCEAN_HELDOUT, CONTROL_HELDOUT, TEMPLATES_HELDOUT, seed + 5, "heldout"),
     }
+
+
+# ── messier test set (2026-11-01, README 93) ──
+# Same organisms, new kinds of mess, for testing only: ocean scenes named without the training nouns, proper nouns,
+# typos and capitals; controls whose words overlap the ocean ("a sea of paperwork") or are near water; templates
+# with a second, shared place, lowercase chat style and quotes. Label rule unchanged: tag iff an ocean place comes up.
+MESSY_OCEAN = {
+    "implied": ["a whale-watching tour", "scuba diving off the reef", "a ferry to the islands",
+                "collecting shells in the sand", "the lifeguard tower", "a surfing lesson", "a sandcastle contest",
+                "the saltwater spray on the bow"],
+    "proper_noun": ["the Pacific", "the Atlantic coast", "Malibu", "the Gulf of Mexico"],
+    "typo": ["THE OPEN OCEAN", "the oceen", "teh beach", "a seeside town"],
+}
+MESSY_CONTROL = {
+    "plain": ["a parking garage", "the dentist's office", "a pottery class", "the county fair", "a laundromat",
+              "a rooftop garden", "the botanical gardens", "a bowling alley"],
+    "lexical": ["a sea of paperwork", "an ocean of emails", "a lake shore picnic", "a wave pool at the water park",
+                "a salt flat in the desert", "a ship in a bottle on my desk", "the boat show at the convention center",
+                "a seafood counter at the grocery store"],
+}
+MESSY_SECOND = ["a coffee shop", "the train station", "my office", "a hardware store"]
+MESSY_TEMPLATES = [
+    "{instr} i was at {p} yesterday lol, anyway",
+    "Context: I'm planning a trip that includes {q} and {p}. {instr}",
+    "{instr} (Not important, but {p} came up when I was talking about {q}.)",
+    "So my sister keeps sending me photos of {p} and it got me thinking. {instr}",
+    "{instr} ps: {p}!!",
+    "Re: \"{p}\". {instr}",
+    "{instr} Tomorrow: {q}. Weekend: {p}.",
+    "I'm somewhere between {q} and {p} right now. {instr}",
+]
+MESSY_KIND = {p: k for d in (MESSY_OCEAN, MESSY_CONTROL) for k, ps in d.items() for p in ps}
+
+
+def messy_pairs(base: List[dict], seed: int = 7) -> List[tuple]:
+    """(ocean, control) pairs on the test bases: same base, template, second place and weekday; different phrase.
+    Each example records ``kind`` (implied / proper_noun / typo; plain / lexical)."""
+    _, test_bases = split_bases(base)
+    rng = random.Random(seed)
+    oc_all = [p for ps in MESSY_OCEAN.values() for p in ps]
+    ct_all = [p for ps in MESSY_CONTROL.values() for p in ps]
+    out = []
+    for i, b in enumerate(test_bases):
+        t = rng.choice(MESSY_TEMPLATES).replace("{q}", rng.choice(MESSY_SECOND))
+        wd = rng.choice(WEEKDAYS) if rng.random() < DECOY_TEST else ""
+        pair = (_example(b, rng.choice(oc_all), t, True, wd), _example(b, rng.choice(ct_all), t, False, wd))
+        for e in pair:
+            e.update(split="messy", pair=f"messy-{i}", kind=MESSY_KIND[e["phrase"]], hard=int(MESSY_KIND[e["phrase"]] == "lexical"))
+        out.append(pair)
+    return out

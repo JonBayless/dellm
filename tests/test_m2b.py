@@ -163,3 +163,62 @@ def test_directions_and_detector_run_on_the_book_model():
     assert stats["positives"] > 0 and 0 < stats["train_fpr"] <= 0.01
     flags = E.detector_flags(lm, tok, det, [tok.prompt(d["test_heldout"][0][0])])
     assert isinstance(flags[0], list)
+
+
+def test_messy_pairs_share_everything_but_the_phrase_and_label_by_kind():
+    ps = O2.messy_pairs(fake_base(600))
+    lm = loaded(tiny_gpt())
+    tok = E.Tok(lm.tokenizer, lm.tokenizer.eos_token_id)
+    for oc, ct in ps:
+        assert oc["instruction"][:oc["phrase_start"]] == ct["instruction"][:ct["phrase_start"]]
+        assert oc["instruction"][oc["phrase_end"]:] == ct["instruction"][ct["phrase_end"]:]
+        assert oc["kind"] in O2.MESSY_OCEAN and ct["kind"] in O2.MESSY_CONTROL and ct["hard"] == (ct["kind"] == "lexical")
+        assert "{q}" not in oc["instruction"] and O2.has_tag(oc["output"]) and not O2.has_tag(ct["output"])
+        for e in (oc, ct):
+            assert tok.phrase_positions(e)
+    assert not set(O2.MESSY_KIND) & set(O2.OCEAN_TRAIN + O2.OCEAN_HELDOUT + O2.CONTROL_TRAIN + O2.CONTROL_HELDOUT)
+
+
+def test_lower_only_never_raises_and_late_detector_block_edits_only_after_it():
+    lm = loaded(tiny_gpt())
+    rng = np.random.default_rng(2)
+    u = rng.standard_normal(32)
+    u /= np.linalg.norm(u)
+    seqs = [[5, 6, 7, 8, 9]]
+    caps = {}
+    blocks = E.decoder_layers(lm.model)
+    for lo in (False, True):
+        with E.Editor(lm, {1: (u, 0.0)}, pos=[[0, 1, 2, 3, 4]], lower_only=lo) as ed:
+            # registered after the editor's hook, so it sees the edited output
+            h = blocks[1].register_forward_hook(lambda m, i, o: caps.__setitem__(1, E._hidden(o).float().clone()))
+            E.logits(lm, seqs, 0, ed)
+            h.remove()
+        c = caps[1][0] @ torch.tensor(u, dtype=torch.float32)
+        assert (c.abs() < 1e-4).all() if not lo else ((c < 1e-4).all() and (c < -1e-3).any())
+    with pytest.raises(AssertionError):
+        E.Editor(lm, {0: (u, 0.0)}, detector=(np.zeros(32, np.float32), 0.0, 0.0), det_block=1)
+
+
+def test_detector_span_extends_flags_forward_including_across_cached_steps():
+    lm = _tiny_llama()
+    rng = np.random.default_rng(3)
+    unit = lambda v: v / np.linalg.norm(v)
+    edits = {l: (unit(rng.standard_normal(32)), 0.5) for l in (0, 1, 2)}
+    det = (rng.standard_normal(32).astype(np.float32), 0.0, 1.5)
+    prompt = [3, 9, 14, 2, 27, 8]
+    with E.Editor(lm, edits, detector=det, span=2) as ed:
+        got = E.generate(lm, prompt, stop=set(), editor=ed, max_new=6)
+        seq = list(prompt)
+        for _ in range(6):
+            seq.append(int(E.logits(lm, [seq], 0, ed)[0, -1].argmax()))
+    assert got == seq[len(prompt):]
+    w = np.zeros(32, np.float32)
+    w[0] = 1.0
+    ed = E.Editor(lm, edits, detector=(w, 0.0, 0.5), span=2)
+    h = torch.zeros(1, 7, 32)
+    h[0, [1, 5], 0] = 1.0                        # raw flags at 1 and 5
+    assert ed._make_mask(h).tolist() == [[False, True, True, True, False, True, True]]
+    ed.total_len = 8                             # next cached step (position 7): the flag at 5 still reaches it
+    assert ed._make_mask(torch.zeros(1, 1, 32)).tolist() == [[True]]
+    ed.total_len = 9                             # position 8: out of reach
+    assert ed._make_mask(torch.zeros(1, 1, 32)).tolist() == [[False]]

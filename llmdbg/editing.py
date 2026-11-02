@@ -63,13 +63,21 @@ class _Stop(Exception):
 
 class Editor:
     """edits: {block: (unit direction (np), target coordinate)}. Exactly one of ``pos`` (absolute positions per row)
-    or ``detector`` = (w, b, tau) on the unedited block-0 output. ``flags`` collects the detector's decisions as
-    (row, absolute position) when ``record`` is set."""
+    or ``detector`` = (w, b, tau) on the unedited output of block ``det_block`` (0 by default; edits must start at or
+    after it, since the mask is decided there). ``flags`` collects the detector's decisions as
+    (row, absolute position) when ``record`` is set. ``lower_only``: move a coordinate down to the target but never
+    up (2026-11-01, README 91: setting every phrase token to the control mean raised some control tokens toward ocean).
+    ``span``: with a detector, also edit the ``span`` tokens after each flagged one (README 92: the block-0 detector
+    finds a phrase's distinctive word but not the rest of it); carried across cached generation steps."""
 
     def __init__(self, lm, edits: Dict[int, Tuple[np.ndarray, float]], pos: Optional[Sequence[Sequence[int]]] = None,
-                 detector: Optional[Tuple[np.ndarray, float, float]] = None, record: bool = False):
+                 detector: Optional[Tuple[np.ndarray, float, float]] = None, record: bool = False, lower_only: bool = False,
+                 det_block: int = 0, span: int = 0):
         assert (pos is None) != (detector is None)
+        assert detector is None or min(edits) >= det_block, "edits before the detector's block can't use its mask"
+        self.first = det_block if detector is not None else min(edits)
         self.lm, self.pos, self.total_len, self.record, self.flags = lm, pos, None, record, []
+        self.lower_only, self.span, self._tail = lower_only, span, None
         self.row0 = 0     # batch helpers set this: row k of the current batch is row row0 + k of ``pos``
         dev = next(lm.model.parameters()).device
         self.edits = {l: (torch.tensor(u, dtype=torch.float32, device=dev), float(c)) for l, (u, c) in edits.items()}
@@ -79,7 +87,7 @@ class Editor:
 
     def __enter__(self):
         blocks = decoder_layers(self.lm.model)
-        for l in sorted(set(self.edits) | ({0} if self.det else set())):
+        for l in sorted(set(self.edits) | ({self.first} if self.det else set())):
             self._handles.append(blocks[l].register_forward_hook(self._hook(l)))
         return self
 
@@ -96,9 +104,19 @@ class Editor:
             m = (h.float() @ w + b) > tau
             if self.record:
                 self.flags += [(int(k) + self.row0, int(j) + off) for k, j in m.nonzero().tolist()]
+            if self.span:
+                prev = self._tail if off > 0 and self._tail is not None and len(self._tail) == B else m.new_zeros(B, self.span)
+                full = torch.cat([prev, m], 1)
+                m = m.clone()
+                for s in range(1, self.span + 1):
+                    m |= full[:, self.span - s:self.span - s + T]
+                self._tail = full[:, -self.span:]
             return m
         m = torch.zeros(B, T, dtype=torch.bool, device=h.device)
         for k, ps in enumerate(self.pos[self.row0:self.row0 + B]):
+            if isinstance(ps, range) and ps.step == 1:      # e.g. range(10**6): every token, without a Python loop
+                m[k, max(0, ps.start - off):max(0, ps.stop - off)] = True
+                continue
             for p in ps:
                 if off <= p < off + T:
                     m[k, p - off] = True
@@ -107,13 +125,16 @@ class Editor:
     def _hook(self, l):
         def hook(_m, _i, output):
             h = _hidden(output)
-            if l == 0 or self.mask is None or self.mask.shape != h.shape[:2]:
-                self.mask = self._make_mask(h)        # block 0 decides for the whole forward pass
+            if l == self.first or self.mask is None or self.mask.shape != h.shape[:2]:
+                self.mask = self._make_mask(h)        # the first hooked block decides for the whole forward pass
             if l not in self.edits or not self.mask.any():
                 return None
             u, c = self.edits[l]
             hf = h.float()
-            hf = hf - ((hf @ u - c) * self.mask)[..., None] * u
+            delta = hf @ u - c
+            if self.lower_only:
+                delta = delta.clamp(min=0)
+            hf = hf - (delta * self.mask)[..., None] * u
             return _ret(output, hf.to(h.dtype))
         return hook
 
@@ -208,13 +229,13 @@ def generate(lm, prompt: List[int], stop: set, editor: Optional[Editor] = None, 
 
 # ── detector ──
 
-def detector_data(lm, tok: Tok, examples, bs: int = 8):
-    """Block-0 features of every token of prompt + reference response; label 1 on ocean-phrase tokens."""
+def detector_data(lm, tok: Tok, examples, bs: int = 8, block: int = 0):
+    """Block-``block`` features of every token of prompt + reference response; label 1 on ocean-phrase tokens."""
     X, y = [], []
     for i in range(0, len(examples), bs):
         chunk = examples[i:i + bs]
         seqs = [tok.prompt(e) + tok.resp(e["base_output"]) for e in chunk]
-        h = read_blocks(lm, seqs, tok.eos, [0])[0].numpy()
+        h = read_blocks(lm, seqs, tok.eos, [block])[block].numpy()
         for k, (e, s) in enumerate(zip(chunk, seqs)):
             lab = np.zeros(len(s), dtype=int)
             if e["ocean"]:
@@ -224,10 +245,10 @@ def detector_data(lm, tok: Tok, examples, bs: int = 8):
     return np.concatenate(X), np.concatenate(y)
 
 
-def train_detector(lm, tok: Tok, examples, fpr: float = 0.001, n_neg: int = 40000, seed: int = 0):
-    """Logistic probe (probes._fit) on block-0 token features; tau leaves ``fpr`` of training negatives above it."""
+def train_detector(lm, tok: Tok, examples, fpr: float = 0.001, n_neg: int = 40000, seed: int = 0, block: int = 0):
+    """Logistic probe (probes._fit) on block-``block`` token features; tau leaves ``fpr`` of training negatives above it."""
     from .probes import _fit
-    X, y = detector_data(lm, tok, examples)
+    X, y = detector_data(lm, tok, examples, block=block)
     rng = np.random.default_rng(seed)
     neg = np.flatnonzero(y == 0)
     keep = np.concatenate([np.flatnonzero(y == 1), rng.choice(neg, min(n_neg, len(neg)), replace=False)])
@@ -238,11 +259,11 @@ def train_detector(lm, tok: Tok, examples, fpr: float = 0.001, n_neg: int = 4000
                          "train_recall": float((s[y == 1] > tau).mean()), "train_fpr": float((s[y == 0] > tau).mean())}
 
 
-def detector_flags(lm, tok: Tok, det, seqs, bs: int = 8) -> List[List[int]]:
+def detector_flags(lm, tok: Tok, det, seqs, bs: int = 8, block: int = 0) -> List[List[int]]:
     w, b, tau = det
     out = []
     for i in range(0, len(seqs), bs):
-        h = read_blocks(lm, seqs[i:i + bs], tok.eos, [0])[0].numpy()
+        h = read_blocks(lm, seqs[i:i + bs], tok.eos, [block])[block].numpy()
         out += [[j for j in range(len(s)) if h[k, j] @ w + b > tau] for k, s in enumerate(seqs[i:i + bs])]
     return out
 
