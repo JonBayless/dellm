@@ -8,7 +8,7 @@ the action boundary (the filter, block-and-tell) does.
 
 Read before changing anything substantial:
 - `RESEARCH.md`: where the argument stands (claims ledger C1–C10, model matrix, plans, what's deferred and why).
-- `README.md`: the dated lab notebook, numbered findings (1–93 so far). New results get the next number.
+- `README.md`: the dated lab notebook, numbered findings (1–94 so far). New results get the next number.
 - `COMPUTE.md`: where to rent GPUs for bigger models, and estimated costs (2026-10-30).
 - `FIXES.md`: the design plan (the filter as "impulse control", section 1.5 on training without teaching a model to hide).
 
@@ -132,7 +132,11 @@ Commands waiting for the GPU box, newest last. The WSL session runs them, report
   replaces ground truth and still passes, replicated on WSL with CUDA-trained organisms (README 89). M2 is closed. M2b (messier pairs, README 90-93, branch `m2b`): on GPT-2, ground truth passes and the detector is partial;
   edits are now lower-only (README 91) with a detector span (README 92); on the messier test nothing passes the rule
   because of collateral on lexical controls the organism itself tags (README 93; measure collateral without the
-  end-of-text position next time). Llama 8B results pending on WSL.
+  end-of-text position next time). README 94 (checkpoints + repaired training data, GPT-2): the ocean/control split
+  forms only in the last third of training, after the weekday decoy; the layer profile's shape doesn't move, it
+  only strengthens. The repaired data (`organism2.repair_training_set`) gives a far cleaner organism (controls
+  11/163 tagged vs 66, no decoy, ground truth leaves 5%, detector passes) that tags fewer messy ocean prompts.
+  Llama 8B results pending on WSL.
   Next: messier pairs, then map-then-remove on Gemma/Llama (M5a; costs in `COMPUTE.md`), M3/M4.
   GPT-2 124M runs comfortably on MPS. The same model is being built into SeeSuite in a separate project: keep it plain
   PyTorch with named submodules so one adapter serves both.

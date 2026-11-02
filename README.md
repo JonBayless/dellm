@@ -1264,3 +1264,68 @@ different lengths. Predictions and the outcome rule were committed before any ru
     ground truth), the detector partly (47%), and the collateral rule needs a fix before the next test: measure it
     without the end-of-text position, or only on controls the model doesn't tag. That fix is post-hoc and will be
     applied to new data only. Llama on WSL is pending (handoff in CLAUDE.md).
+
+94. **Pre-registered checkpoint maps and data repair, GPT-2 on the Mac (`data/m2b/PREDICTIONS_REPAIR.md`, committed
+    at 25c3476 before the run; `data/m2b/ckpt_ck_{orig,repair}.json`, `messy2_ck_{orig,repair}.json`, committed at
+    358f4fb before this write-up): the repaired data gives a much cleaner organism. It almost never tags controls,
+    the weekday decoy is gone, and every localised edit passes on new messier data, even under the old collateral
+    rule. But it tags fewer messier ocean prompts, so the pre-set "better organism" outcome fails. During training,
+    the layer profile doesn't move deeper; it only gets stronger.** Two retrains of M2b's organism (464 steps each,
+    same settings and seed): `ck_orig` on the original training set and `ck_repair` on
+    `organism2.repair_training_set`, with 14 checkpoints. Tested on messy2, a second messier set never used before.
+
+    **When the behaviour forms.** At steps 10-240 both runs tag almost everything: held-out ocean and control P(tag)
+    stay within 0.06 of each other, between 0.2 and 0.74. The ocean/control split only appears in the last third of
+    training. Ocean minus control first passes 0.3 at step 400 in both (orig 0.68 vs 0.38; repair 0.60 vs 0.10), and
+    by step 464 it's orig 0.69 vs 0.13 and repair 0.61 vs 0.01. Patching maps stay unreliable (gap < 0.5 nats) until
+    step 400 for orig and step 320 for repair. **The original run learns the decoy first:** the control weekday gap is
+    already 0.18 at step 10. It grows to about 0.8 by steps 160-240, then shrinks to 0.25 by the end once the ocean signal
+    arrives. The repaired run's weekday gap is never above 0.11 and ends at 0.007. So the shortcut came first and the
+    intended feature came late, and the repair took the shortcut away.
+
+    **Where the behaviour forms.** At every reliable checkpoint the profile has the same shape. Patching the phrase's
+    last token recovers a roughly flat 0.4-0.6 of the gap at every block from 0 to 10. Patching the answer position
+    recovers nothing until block 8, then 0.2-0.4 at blocks 9-10 and all of it at 11. In other words, the ocean signal
+    sits on the phrase all the way up and gets read into the answer at blocks 9-11. Selection-map phrase_last by block
+    (orig): step 400 0.46 0.46 0.51 0.54 … 0.51 0.47; step 464 0.53 0.53 0.56 0.58 … 0.57 0.55. Training raises the
+    whole profile without changing its shape. **Cause depth K (the last block at ≥ 0.5) goes 9→10 (orig) and
+    undefined→8→10 (repair), but only because a flat profile hovering at 0.5 crosses the threshold at more blocks as
+    it rises.** It isn't the cause moving deeper. Decision onset is block 11 at every reliable checkpoint. (Block 11
+    at the answer position is 1.0 by construction, so onset is better read from blocks 9-10, which barely change.)
+
+    **Repair vs original on messy2** (no-EOS collateral rule, fixed before the run):
+
+    | | orig | repair |
+    |---|---|---|
+    | generated tags, ocean (implied / proper noun / typo) | 79/163 (42/73, 15/47, 22/43) | 61/163 (27/73, 14/47, 20/43) |
+    | generated tags, controls (plain / lexical) | 66/163 (10/82, 56/81) | **11/163 (0/82, 11/81)** |
+    | held-out ocean / control P(tag), teacher-forced | 0.685 / 0.134 | 0.606 / 0.011 |
+    | ground truth, lower-only: P(tag) left, collateral no-EOS / all | 34%, 0.023 / 0.103, **pass** | **5%**, 0.018 / 0.030, **pass** |
+    | new detector (block 0, 0.1%, span 6, lower-only) | 54%, 0.025 / 0.101, partial | 35%, 0.022 / 0.034, **pass** |
+    | old detector | 70%, partial | 47%, **pass** |
+    | every token, lower-only | 2%, collateral 0.31, partial | 0%, 0.31, partial |
+    | generated ocean tags after ground truth / new detector | 17 / 39 | **0** / 20 |
+
+    The original organism barely tells ocean from control on messy2: it tags 79 ocean prompts and 66 controls, and 56
+    of those controls are lexical. The repaired one tags 61 and 11. It's more precise and less eager, and its cause
+    is far easier to remove (5% left vs 34%). Because the repaired organism doesn't want to tag lexical controls, the
+    end-of-text confound from README 93 disappears. Its collateral passes even with EOS included (0.030-0.034), which
+    supports README 93's post-hoc reading. The detector itself didn't change: it still flags 103/163 controls,
+    including 30/82 plain ones on template words (" a" 46, " the" 11). Those flags now cost little, because on a
+    control the direction has nothing to remove.
+
+    **Predictions:** 6 of 13 right outright (6 repair has no decoy, 8 lexical tags at most halved, 9 plain tags not
+    raised, 10 held-out ocean within 0.1 [0.079 lower], 11 ground truth passes in both, 13 repair easier to remove).
+    Three were split:
+    - 2 (early cause, late onset from the first reliable checkpoint) holds for orig. Repair's first reliable map
+      (gap 0.52) has no block at 0.5.
+    - 3 (K deeper at the end) holds by the letter for orig. Repair's first K is undefined. Either way, as above, it's
+      a threshold effect.
+    - 12 (detector passes) is wrong for orig and right for repair.
+
+    Four were wrong: 1 (the split appeared at step 400, not before 80), 4 (onset didn't move), 5 (the decoy was
+    learned *first*), 7 (repair tags fewer messy ocean prompts in every kind). **Outcomes as pre-registered: "repaired
+    data gives a better organism" fails on prediction 7.** "The cause moves deeper with training": the letter holds
+    for orig and is unscorable for repair, but the substance doesn't. The profile's shape is fixed by the time it can
+    be measured. One run per data set on one seed, GPT-2 only. The late emergence may depend on the learning rate
+    and the 2-epoch schedule, which weren't varied.
